@@ -268,7 +268,156 @@ try {
   assert.equal(await q.getAttribute('body', 'data-mode'), 'case');
   await tap(q, '[data-chapter="3"]');
   await win(q, 'l19');
+  // Actual pointerleave used to call the teaching-only pick() in all chapters.
+  for (const chapter of [1, 2, 3]) {
+    await tap(q, '[data-chapter="' + chapter + '"]');
+    await q.hover('#studio');
+    await q.hover('#lang');
+  }
+  await tap(q, '[data-level="l24"]');
+  const fast = await q.evaluate(() => {
+    const ops = document.querySelector('#ops'),
+      panel = document.querySelector('#rules');
+    const btn = ops.firstElementChild,
+      rail = panel.firstElementChild;
+    const observer = new MutationObserver(() => {});
+    observer.observe(document.querySelector('main'), { subtree: true, childList: true });
+    for (const i of [0, 2, 0, 1, 0, 2, 1, 0]) ops.children[i].click();
+    const inserted = observer
+      .takeRecords()
+      .reduce(
+        (s, r) =>
+          s +
+          [...r.addedNodes].reduce(
+            (n, u) => n + (u.nodeType === 1 ? 1 + u.querySelectorAll('*').length : 0),
+            0,
+          ),
+        0,
+      );
+    observer.disconnect();
+    return { inserted, stable: btn === ops.firstElementChild && rail === panel.firstElementChild };
+  });
+  assert.ok(fast.stable && fast.inserted < 100, JSON.stringify(fast));
+  await tap(q, '#submit');
+  await q.waitForSelector('.reading');
+  await tap(q, '#skip');
+  await phase(q, 'won');
+  assert.equal(await q.locator('.rail.aligned').count(), 4);
+  const caption = await q.innerText('#share');
+  await tap(q, '#sound');
+  assert.equal(await q.innerText('#share'), caption);
+  await tap(q, '[data-level="l19"]');
+  await tap(q, op(0));
+  await tap(q, '#submit');
+  await q.keyboard.press('s');
+  await phase(q, 'lost');
+  const failure = await q.innerText('#brief');
+  await tap(q, '[data-belt="1"]');
+  assert.equal(await q.innerText('#brief'), failure);
+  await tap(q, '[data-chapter="0"]');
+  await tap(q, '[data-level="l1"]');
+  await tap(q, '#submit');
+  await tap(q, '#skip');
+  await phase(q, 'lost');
+  await tap(q, '[data-chapter="1"]');
+  await tap(q, '#submit');
+  await tap(q, '#reset');
+  await phase(q, 'edit');
+  await tap(q, '[data-chapter="2"]');
+  await tap(q, '#submit');
+  await tap(q, '#skip');
+  await phase(q, 'evidence');
   await q.close();
+  console.log('Rapid input, stable controls, pointer exit and animation skipping passed', fast);
+
+  const session = await open(390, 'zh', 'l24');
+  await tap(session, '[data-belt="2"]');
+  for (const i of [0, 2, 0]) await tap(session, op(i));
+  const desc = await session.getAttribute('#studio', 'aria-label');
+  await tap(session, '#lang');
+  await session.reload();
+  await phase(session, 'edit');
+  assert.equal(await session.locator('#program .block:not(.empty)').count(), 3);
+  assert.equal(await session.getAttribute('[data-belt="2"]', 'aria-pressed'), 'true');
+  await tap(session, '#lang');
+  assert.equal(await session.getAttribute('#studio', 'aria-label'), desc);
+  await tap(session, '[data-chapter="1"]');
+  await tap(session, op(1));
+  const trapBoard = await session.getAttribute('#studio', 'aria-label');
+  await session.goBack();
+  await session.waitForSelector('[data-mode=tape]');
+  assert.equal(await session.getAttribute('#studio', 'aria-label'), desc);
+  await tap(session, '#undo');
+  assert.equal(await session.locator('#program .block:not(.empty)').count(), 2);
+  await session.goForward();
+  await session.waitForSelector('[data-mode=trap]');
+  assert.equal(await session.getAttribute('#studio', 'aria-label'), trapBoard);
+  await tap(session, '#reset');
+  await session.reload();
+  await phase(session, 'edit');
+  assert.ok(await session.isDisabled('#undo'));
+  await tap(session, '[data-chapter="2"]');
+  await tap(session, op(2));
+  await tap(session, '#submit');
+  await phase(session, 'evidence');
+  await tap(session, '#submit');
+  await session.reload();
+  await phase(session, 'edit');
+  assert.equal(await session.locator('.suspect:not(.gone)').count(), 2);
+  await tap(session, op(0));
+  await tap(session, '#submit');
+  await phase(session, 'evidence');
+  await tap(session, '#submit');
+  await phase(session, 'predict');
+  await session.reload();
+  await phase(session, 'predict');
+  await tap(session, op(2));
+  await tap(session, '#submit');
+  await phase(session, 'won');
+  await tap(session, '[data-chapter="0"]');
+  await tap(session, '[data-level="l4"]');
+  await tap(session, op(1));
+  await tap(session, '#submit');
+  await phase(session, 'more');
+  await tap(session, '#submit');
+  await tap(session, op(2));
+  await session.reload();
+  await phase(session, 'edit');
+  await tap(session, op(0));
+  await tap(session, '#submit');
+  await phase(session, 'won');
+  await session.close();
+  console.log('Refresh, undo, reset and back/forward across all chapters passed');
+
+  const denied = await open(375, 'zh', 'l1');
+  await denied.addInitScript(() => {
+    for (const name of ['localStorage', 'sessionStorage'])
+      Object.defineProperty(window, name, {
+        get() {
+          throw new Error('storage denied');
+        },
+      });
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+    document.execCommand = () => false;
+    Element.prototype.animate = undefined;
+  });
+  await denied.reload();
+  await phase(denied, 'edit');
+  await tap(denied, op(0));
+  await denied.reload();
+  await phase(denied, 'edit');
+  assert.ok(await denied.isEnabled('#undo'));
+  await tap(denied, op(1));
+  await tap(denied, op(2));
+  await tap(denied, '#submit');
+  await phase(denied, 'won');
+  await tap(denied, '#share');
+  await tap(denied, '#copyScore');
+  assert.match(await denied.inputValue('#content textarea'), /p=l1/);
+  await tap(denied, '#copy');
+  assert.match(await denied.inputValue('#url'), /p=l1/);
+  await denied.close();
+  console.log('Storage, clipboard and Web Animations API fallbacks passed');
   assert.deepEqual(trouble, []);
   console.log(engine + ' normal motion, interrupted grabs and error checks passed');
 } finally {

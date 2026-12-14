@@ -1,4 +1,5 @@
 const en = {
+  skip: 'Skip',
   score: 'Share result',
   copyScore: 'Copy result + link',
   clean: 'Pip learned it without a hint. Your turn!',
@@ -128,6 +129,7 @@ const en = {
   date: 'Daily',
 };
 const zh = {
+  skip: '跳过动画',
   score: '分享战报',
   copyScore: '复制战报和链接',
   clean: '零提示过关，轮到你教小钳了！',

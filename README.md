@@ -37,6 +37,8 @@ In [The Last Shift](https://wu-make.github.io/teach-me-wrong/?p=l24&lang=en) you
 
 All chapters are open. Your browser remembers completed levels. **Daily puzzle** and **Challenge a friend** use the original teaching rules. **Share puzzle** works on any level, and **Share result** copies a scorecard without giving away your moves.
 
+You can refresh the page or use your browser’s Back button to resume an unfinished attempt in the same tab. The reset button clears that attempt. Friends opening the link get a fresh puzzle. During a grab or a long program, select **Skip** or press **S** to jump to the result.
+
 ## What counts as learning?
 
 Pip keeps every single-feature rule consistent with the examples so far. On each turn, it drops the rules that would have picked a different toy.
@@ -55,7 +57,7 @@ npm start
 npm test
 ```
 
-For GitHub Pages, publish the root of the `main` branch. All game assets use relative URLs. The browser stores language, sound and completed lessons locally. A shared puzzle URL contains the puzzle identifier and language.
+For GitHub Pages, publish the root of the `main` branch. All game assets use relative URLs. The browser stores language, sound and completed lessons locally. In-progress moves stay in tab session storage or the current history entry. A shared puzzle URL contains the puzzle identifier and language.
 
 <details>
 <summary>Browser checks and keyboard controls</summary>

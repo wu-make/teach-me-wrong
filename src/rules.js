@@ -197,7 +197,15 @@ export function dayCode(now = new Date()) {
 }
 export function resolve(code) {
   if (/^l[1-9]\d?$/.test(code)) return campaign[Number(code.slice(1)) - 1] ?? null;
-  if (/^d\d{8}$/.test(code)) return challenge(code);
+  if (/^d\d{8}$/.test(code)) {
+    const day = new Date(
+      Number(code.slice(1, 5)),
+      Number(code.slice(5, 7)) - 1,
+      Number(code.slice(7)),
+      12,
+    );
+    return 'd' + dayCode(day) === code ? challenge(code) : null;
+  }
   const m = /^[vb]1-([0-2])([0-2])-([a-z0-9]{1,8})$/.exec(code);
   return m ? challenge(m[3], Number(m[1]), Number(m[2])) : null;
 }

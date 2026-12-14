@@ -1,3 +1,5 @@
+import { playback } from './playback.js';
+import { markup, text } from './render.js';
 // Drawn in one coordinate system so the gripper always lines up with its load.
 const ink = '#20252a';
 const x = [166, 390, 614];
@@ -153,6 +155,7 @@ export function toy([shape, color, print]) {
 }
 
 export function studio(mount) {
+  const clock = playback();
   mount.innerHTML = `<svg viewBox="0 0 780 488" aria-hidden="true" class="world">${defs}${wall()}
     ${x.map((cx) => `<ellipse cx="${cx}" cy="389" rx="80" ry="15" fill="#142533" opacity=".34"/>`).join('')}
     ${x.map((cx, i) => `<g id="toy${i}"><g class="load"></g></g>`).join('')}
@@ -178,6 +181,7 @@ export function studio(mount) {
     <circle cx="237" cy="160" r="7"/><circle cx="199" cy="146" r="7"/><circle cx="563" cy="187" r="7"/><circle cx="598" cy="203" r="7"/></g>`,
   };
   function theme(mode) {
+    markup(get('#signals'), '');
     get('#decor').innerHTML = decor[mode] || '';
     get('.world').dataset.mode = mode || 'classic';
   }
@@ -186,34 +190,39 @@ export function studio(mount) {
     point(1);
     home = head;
     group.style.transform = `translate(${x[head]}px,0)`;
-    get('#signals').innerHTML = slots
-      .map((slot, i) => {
-        const count = slots.filter((v) => v === slot).length;
-        const offset = slots.slice(0, i).filter((v) => v === slot).length - (count - 1) / 2;
-        return `<g transform="translate(${x[slot] + offset * 43} 258)" stroke="${ink}" stroke-width="3.4">
+    markup(
+      get('#signals'),
+      slots
+        .map((slot, i) => {
+          const count = slots.filter((v) => v === slot).length;
+          const offset = slots.slice(0, i).filter((v) => v === slot).length - (count - 1) / 2;
+          return `<g transform="translate(${x[slot] + offset * 43} 258)" stroke="${ink}" stroke-width="3.4">
        ${
          i === 0
            ? '<path d="M0 -22 7 -8 22 -6 11 5 14 20 0 13 -14 20 -11 5 -22 -6 -7 -8Z" fill="#ffcf2d"/>'
            : `<circle r="18" fill="${i === 1 ? '#8ff2dc' : '#f6b5ef'}"/><text font-family="Fredoka,sans-serif" text-anchor="middle" font-size="24" stroke="none" fill="#22252a" y="8">${i}</text>`
        }
       </g>`;
-      })
-      .join('');
+        })
+        .join(''),
+    );
   }
   function face(name) {
     const mask = get('#mood');
+    if (mask.dataset.face === name) return;
+    mask.dataset.face = name;
     mask.setAttribute('fill', name === 'oops' ? '#ff9d82' : '#a6ffeb');
     mask.setAttribute('stroke', mask.getAttribute('fill'));
     mask.setAttribute('stroke-width', '0');
     mask.innerHTML = faces[name];
   }
   function show(scene, aim, id, instant = false) {
-    get('#signals').replaceChildren();
     home = 1;
     get('#jawL').style.transform = get('#jawR').style.transform = '';
     for (const load of loads) load.firstElementChild.style.transform = '';
-    get('#wallId').textContent = id;
+    text(get('#wallId'), id);
     const world = get('.world');
+    world.classList.remove('grabbing');
     world.classList.toggle('still', instant);
     scene.forEach((item, i) => {
       const g = loads[item[0]],
@@ -221,11 +230,16 @@ export function studio(mount) {
       g.style.transform = `translate(${x[i]}px,390px)`;
       if (!old || old[slot].join() !== item.join()) {
         g.firstElementChild.innerHTML = toy(item);
-        if (old && !instant && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-          g.firstElementChild.animate(
-            [{ transform: 'translateY(-10px)' }, { transform: 'translateY(0)' }],
-            { duration: 230 },
-          );
+        if (old && !instant && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          try {
+            g.firstElementChild.animate?.(
+              [{ transform: 'translateY(-10px)' }, { transform: 'translateY(0)' }],
+              { duration: 230 },
+            );
+          } catch {
+            /* The new toy is already in its final position. */
+          }
+        }
       }
     });
     pointer.style.transform = `translate(${x[aim]}px,257px)`;
@@ -247,21 +261,12 @@ export function studio(mount) {
     gaze.style.transform = `translateX(${(i - 1) * 6}px)`;
   }
   async function grab(scene, i, verdict, signal, click) {
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    get('.world').classList.add('grabbing');
     const load = loads[scene[i][0]].firstElementChild;
     const closeL = get('#jawL'),
       closeR = get('#jawR');
     const speed = verdict === 'focus' ? 0.76 : 1;
-    function animate(node, frames, duration) {
-      const a = node.animate(frames, {
-        duration: reduced ? 20 : duration * speed,
-        fill: 'forwards',
-        easing: 'cubic-bezier(.42,0,.21,1)',
-      });
-      const cancel = () => a.cancel();
-      signal.addEventListener('abort', cancel, { once: true });
-      return a.finished;
-    }
+    const animate = (node, frames, duration) => clock.move(node, frames, duration * speed, signal);
     const move = (a, b) => [{ transform: `translateY(${a}px)` }, { transform: `translateY(${b}px)` }];
     hidePointer();
     point(1);
@@ -298,5 +303,5 @@ export function studio(mount) {
     get('#jawR').style.transform = `translateX(${-spread}px)`;
     face(verdict);
   }
-  return { show, grab, face, point, hidePointer, review, mark, theme };
+  return { show, grab, face, point, hidePointer, review, mark, theme, clock };
 }

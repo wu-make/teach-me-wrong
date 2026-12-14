@@ -2,6 +2,7 @@ import { turn, worlds } from './rules.js';
 import { predict, positions, trapped, investigator, execute, aligned, plan } from './challenges.js';
 import { icon, toolIcon } from './icons.js';
 import { toy } from './studio.js';
+import { markup, text } from './render.js';
 
 const $ = (s) => document.querySelector(s);
 const letters = 'ABC';
@@ -40,15 +41,17 @@ export function createArcade(level, ui) {
     detect = mode === 'case',
     tape = mode === 'tape';
   const detective = detect ? investigator(level) : null;
-  const history = [];
-  let board = worlds[level.board],
-    heads = level.heads,
-    inspectIndex = 0;
-  let candidates = level.suspects,
-    probe = 0,
-    guess = -1,
-    probing = false,
+  const history = ui.draft?.history ?? [];
+  let board = ui.draft?.board ?? worlds[level.board],
+    heads = ui.draft?.heads ?? level.heads,
+    inspectIndex = ui.draft?.inspectIndex ?? 0,
+    firstMiss = -1;
+  let candidates = ui.draft?.candidates ?? level.suspects,
+    probe = ui.draft?.probe ?? 0,
+    guess = ui.draft?.guess ?? -1,
+    probing = ui.draft?.probing ?? false,
     lastSlot = -1;
+  let disposed = false;
   let run = null,
     highlight = -1,
     playhead = -1;
@@ -137,13 +140,13 @@ export function createArcade(level, ui) {
       if (state === 'lost')
         return say(
           'Belt ' +
-            numbers[inspectIndex] +
+            numbers[firstMiss] +
             ' missed its star. Undo a command and check the other belts too.',
-          '第 ' + numbers[inspectIndex] + ' 条传送带没对准星星。试着撤销一条指令，同时观察其他传送带。',
+          '第 ' + numbers[firstMiss] + ' 条传送带没对准星星。试着撤销一条指令，同时观察其他传送带。',
         );
       return say(
-        'Move every claw to its own ★. A toy command moves only claws above a matching toy.',
-        '让所有夹爪都对准各自的 ★。带条件的指令只对正下方玩具匹配的夹爪生效。',
+        'Line up each claw with ★. Only claws over a matching toy follow a conditional command.',
+        '让每个夹爪对准 ★。带条件的指令只移动下方玩具匹配的夹爪。',
       );
     }
     if (state === 'won')
@@ -259,26 +262,66 @@ export function createArcade(level, ui) {
         .join('');
     return level.belts
       .map((idx, i) => {
-        const ok = heads[i] === level.targets[i];
         const toys = worlds[idx]
           .map((v, j) => `<g transform="translate(${j * 172 + 90} 145) scale(.9)">${toy(v)}</g>`)
           .join('');
-        const aria =
-          numbers[i] +
-          ' · ' +
-          say('Head ', '夹爪 ') +
-          letters[heads[i]] +
-          ' · ★ ' +
-          letters[level.targets[i]];
-        return `<button class="rail ${ok ? 'aligned' : ''}" data-belt="${i}" aria-label="${aria}" aria-pressed="${inspectIndex === i}" ${locked() ? 'disabled' : ''}><b>${numbers[i]}</b><svg viewBox="0 0 526 166" aria-hidden="true"><rect x="${heads[i] * 172 + 6}" width="168" y="4" height="158" rx="32" fill="${ok ? '#81dfaf' : '#ffcf49'}"/>${toys}</svg><strong>${letters[heads[i]]} → ★${letters[level.targets[i]]}</strong>${icon(ok ? 'ok' : 'next')}</button>`;
+        return `<button class="rail" data-belt="${i}"><b>${numbers[i]}</b><svg viewBox="0 0 526 166" aria-hidden="true"><rect width="168" y="4" height="158" rx="32"/>${toys}</svg><strong></strong><span aria-hidden="true"></span></button>`;
       })
       .join('');
   }
-  function op(i, caption, inner, axis, disabled, pressed = null) {
-    return `<button data-op="${i}" data-key="${i + 1}" class="op ${highlight === i ? 'suggest' : ''}" data-axis="${axis}" aria-label="${caption}" title="${caption}" ${pressed == null ? '' : 'aria-pressed="' + pressed + '"'} ${disabled ? 'disabled' : ''}>${inner}</button>`;
+  // A tape step changes head positions only. Reuse the toys, rails and slots.
+  let installed = false;
+  function paintPanel() {
+    if (!tape) {
+      markup($('#rules'), panel());
+      return;
+    }
+    if (!installed) {
+      markup($('#rules'), panel());
+      installed = true;
+    }
+    const rows = $('#rules').children;
+    heads.forEach((pos, i) => {
+      const row = rows[i],
+        ok = pos === level.targets[i];
+      row.disabled = locked();
+      row.classList.toggle('aligned', ok);
+      row.setAttribute('aria-pressed', String(i === inspectIndex));
+      row.setAttribute(
+        'aria-label',
+        numbers[i] + ' · ' + say('Head ', '夹爪 ') + letters[pos] + ' · ★ ' + letters[level.targets[i]],
+      );
+      const rect = row.querySelector('rect');
+      rect.setAttribute('x', pos * 172 + 6);
+      rect.setAttribute('fill', ok ? '#81dfaf' : '#ffcf49');
+      text(row.querySelector('strong'), letters[pos] + ' → ★' + letters[level.targets[i]]);
+      markup(row.querySelector('span'), icon(ok ? 'ok' : 'next'));
+    });
+  }
+  function paintProgram() {
+    const program = $('#program');
+    markup(program, '<span class="block"></span>'.repeat(limit));
+    Array.from(program.children).forEach((block, i) => {
+      const step = history[i];
+      block.classList.toggle('empty', !step);
+      block.classList.toggle('reading', i + 1 === playhead);
+      if (step) block.dataset.num = String(step.button);
+      else delete block.dataset.num;
+      block.title = step ? command(level.commands[step.button]) : '';
+      text(block, step ? String(step.button + 1) : '·');
+    });
+  }
+  const previews = detect
+    ? level.probes.map((index) =>
+        worlds[index]
+          .map((v, j) => `<g transform="translate(${j * 155 + 81} 129) scale(.86)">${toy(v)}</g>`)
+          .join(''),
+      )
+    : [];
+  function op(i, caption, inner, axis) {
+    return `<button data-op="${i}" data-key="${i + 1}" class="op" data-axis="${axis}" aria-label="${caption}" title="${caption}">${inner}</button>`;
   }
   function buttons() {
-    const canEdit = phase() === 'edit';
     if (trap)
       return level.ops
         .map(([axis, pair], i) =>
@@ -291,7 +334,6 @@ export function createArcade(level, ui) {
               ['ABC→', 'A↔B', 'B↔C', 'A↔C'][pair] +
               '</small>',
             axis,
-            !canEdit || !left(),
           ),
         )
         .join('');
@@ -303,37 +345,46 @@ export function createArcade(level, ui) {
             command([move, id]),
             `<span>${id == null ? say('All', '全部') : attr(id)}</span><strong>${arrows[move]}</strong>`,
             id == null ? 3 : Math.floor(id / 3),
-            !canEdit || !left(),
           ),
         )
         .join('');
-    if (probing)
-      return [0, 1, 2]
-        .map((i) => op(i, letters[i], letters[i], 0, phase() !== 'predict', guess === i))
-        .join('');
-    return level.probes
-      .map((index, i) => {
-        const tested = history.find((h) => h.probe === i);
-        const title = say('Test ', '测试 ') + (i + 1);
-        const mini = worlds[index]
-          .map((v, j) => `<g transform="translate(${j * 155 + 81} 129) scale(.86)">${toy(v)}</g>`)
-          .join('');
-        return op(
+    if (probing) return [0, 1, 2].map((i) => op(i, letters[i], letters[i], 0)).join('');
+    return previews
+      .map((mini, i) =>
+        op(
           i,
-          title,
-          `<svg viewBox="0 0 470 144" aria-hidden="true">${mini}</svg><span>${title}${tested ? ' · ' + letters[tested.slot] : ''}</span>`,
+          say('Test ', '测试 ') + (i + 1),
+          `<svg viewBox="0 0 470 144" aria-hidden="true">${mini}</svg><span></span>`,
           3,
-          !canEdit || !!tested,
-          probe === i,
-        );
-      })
+        ),
+      )
       .join('');
+  }
+  function paintButtons() {
+    const ops = $('#ops');
+    markup(ops, buttons());
+    Array.from(ops.children).forEach((button, i) => {
+      button.classList.toggle('suggest', highlight === i);
+      if (!detect) {
+        button.disabled = phase() !== 'edit' || !left();
+        return;
+      }
+      button.setAttribute('aria-pressed', String(i === (probing ? guess : probe)));
+      if (probing) {
+        button.disabled = phase() !== 'predict';
+        return;
+      }
+      const tested = history.find((h) => h.probe === i);
+      const label = button.title + (tested ? ' · ' + letters[tested.slot] : '');
+      button.disabled = phase() !== 'edit' || !!tested;
+      text(button.querySelector('span'), label);
+      button.setAttribute('aria-label', label);
+    });
   }
   function render() {
     const t = ui.words(),
       state = phase(),
       end = terminal();
-    const focus = document.activeElement?.dataset;
     const result =
       state === 'won'
         ? say('Solved!', '挑战成功！')
@@ -353,7 +404,7 @@ export function createArcade(level, ui) {
       : detect
         ? say('Rules left', '剩余规则') + ' · ' + candidates.length + '/' + level.suspects.length
         : say('Belts aligned', '到位的夹爪') + ' · ' + countMatch() + '/' + heads.length;
-    $('#rules').innerHTML = panel();
+    paintPanel();
     $('#toolsTitle').textContent = trap
       ? say('Set the trap', '布置陷阱')
       : tape
@@ -362,25 +413,15 @@ export function createArcade(level, ui) {
           ? say('Your prediction', '预测落点')
           : say('Test scenes', '选择测试');
     $('#moves').hidden = detect && probing;
-    $('#moves').textContent = detect
-      ? say(left() + ' left', '还可测试 ' + left() + ' 次')
-      : t.left(left());
+    markup($('#moves'), detect ? say(left() + ' left', '还可测试 ' + left() + ' 次') : t.left(left()));
     $('#undo').hidden = detect;
     $('#undo').disabled = !history.length || state !== 'edit';
     $('#program').hidden = !tape;
-    if (tape)
-      $('#program').innerHTML = Array.from({ length: limit }, (_, i) => {
-        const step = history[i];
-        return step
-          ? `<span class="block ${i + 1 === playhead ? 'reading' : ''}" data-num="${step.button}" title="${command(level.commands[step.button])}">${step.button + 1}</span>`
-          : `<span class="block empty">·</span>`;
-      }).join('');
+    if (tape) paintProgram();
     $('#ops').style.gridTemplateColumns =
       `repeat(${detect && !probing ? level.probes.length : 3},minmax(0,1fr))`;
     $('#ops').classList.toggle('scenes', detect && !probing);
-    $('#ops').innerHTML = buttons();
-    if (focus?.op != null) $(`[data-op="${focus.op}"]`)?.focus({ preventScroll: true });
-    if (focus?.belt != null) $(`[data-belt="${focus.belt}"]`)?.focus({ preventScroll: true });
+    paintButtons();
     $('#round').textContent = trap
       ? say('Moves', '步数') + ' ' + history.length + '/' + limit
       : tape
@@ -398,7 +439,7 @@ export function createArcade(level, ui) {
     if (state === 'lost') action = detect ? t.again : say('Edit moves', '调整步骤');
     if (locked()) action = t.test;
     $('#submit').disabled = locked() || (state === 'predict' && guess === -1);
-    $('#submit').innerHTML = icon(end ? 'undo' : locked() ? 'brain' : 'play') + action;
+    if (state !== 'won') markup($('#submit'), icon(end ? 'undo' : locked() ? 'brain' : 'play') + action);
     const description = summary();
     $('#studio').setAttribute('aria-label', description);
     $('#announce').textContent = terminal() || state === 'evidence' ? note() : description;
@@ -484,7 +525,7 @@ export function createArcade(level, ui) {
     }
   }
   async function replayTape() {
-    if (!history.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+    if (!history.length || stage.clock.instant()) return true;
     stop();
     run = new AbortController();
     const signal = run.signal;
@@ -496,8 +537,12 @@ export function createArcade(level, ui) {
       }
       show(playhead === 0);
       update();
-      await new Promise((done) => setTimeout(done, 395));
+      await stage.clock.wait(395, signal);
       if (signal.aborted) return false;
+      if (stage.clock.instant()) {
+        for (const step of history.slice(playhead)) heads = execute(level, heads, step.button);
+        break;
+      }
     }
     playhead = -1;
     return true;
@@ -527,6 +572,7 @@ export function createArcade(level, ui) {
       return;
     }
     if (probing && guess < 0) return;
+    stage.clock.begin();
     update('watch');
     if (detect && !probing) {
       const answer = detective.observe(candidates, probe);
@@ -539,15 +585,18 @@ export function createArcade(level, ui) {
     }
     const win = allCorrect();
     if (tape) {
+      firstMiss = heads.findIndex((pos, i) => pos !== level.targets[i]);
       if (!(await replayTape())) return;
       for (let i = 0; i < heads.length; i++) {
+        if (disposed) return;
+        if (stage.clock.instant()) i = win ? heads.length - 1 : firstMiss;
         stop();
         inspectIndex = i;
         show(true);
         update();
         const ok = heads[i] === level.targets[i];
         if (!(await grab(heads[i], ok ? 'happy' : 'oops'))) return;
-        if (!ok) break;
+        if (!ok || i === heads.length - 1) break;
       }
     } else {
       const [star, a, b] = trap ? positions(level, board) : [];
@@ -616,6 +665,26 @@ export function createArcade(level, ui) {
       $('#toolsTitle').textContent + ' · ' + history.length + '/' + limit,
     ];
   }
+  function draft() {
+    if (!history.length && !inspectIndex && !probe && highlight < 0) return null;
+    return detect
+      ? { moves: history.map((h) => h.probe), active: probe, guess }
+      : { moves: history.map((h) => h.button), active: inspectIndex };
+  }
   show(true);
-  return { render, edit, undo, submit, stop, hint, inspect, help, score };
+  return {
+    render,
+    edit,
+    undo,
+    submit,
+    dispose() {
+      disposed = true;
+      stop();
+    },
+    hint,
+    inspect,
+    help,
+    score,
+    draft,
+  };
 }

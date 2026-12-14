@@ -1,4 +1,57 @@
 /* Chapter selector and the three experiment benches */
+body:is([data-phase='watch'], [data-phase='test']) #undo {
+  display: none;
+}
+#skip {
+  margin-left: auto;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 4px 10px;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 14px;
+}
+#skip .icon {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 545px) {
+  #skip {
+    font-size: 12px;
+    padding: 4px 7px;
+  }
+  .toolrow:has(#skip:not([hidden])) #moves {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #skip {
+    display: none;
+  }
+}
+@media (max-width: 790px) {
+  /* Reserve the second line while the instructions switch to the replay counter. */
+  #brief {
+    min-height: 2.8em;
+  }
+  .toolrow {
+    min-height: 30px;
+  }
+  #skip {
+    min-height: 30px;
+  }
+  button#skip,
+  button#undo {
+    position: relative;
+  }
+  button#skip::after,
+  button#undo::after {
+    content: '';
+    position: absolute;
+    inset: -5px 0;
+  }
+}
 #chapters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -321,7 +374,7 @@ body:not([data-mode='classic']) #benchWall stop:last-child {
   color: white;
   width: 16px;
 }
-@media (min-width: 791px) and (max-height: 850px) {
+@media (min-width: 791px) and (max-height: 920px) {
   .wrap {
     max-width: clamp(760px, 139vh, 1188px);
   }
@@ -335,7 +388,7 @@ body:not([data-mode='classic']) #benchWall stop:last-child {
     min-height: 38px;
   }
   #chapters + .path {
-    margin: 13px auto 14px;
+    margin: 10px auto 11px;
   }
   .note {
     padding: 20px;
@@ -358,6 +411,62 @@ body:not([data-mode='classic']) #benchWall stop:last-child {
   .before {
     margin-bottom: 7px;
   }
+}
+@media (min-width: 791px) and (max-height: 810px) {
+  body:not([data-mode='classic']) .note {
+    padding: 16px 19px;
+    gap: 11px;
+  }
+  body:not([data-mode='classic']) .kicker {
+    margin-bottom: 7px;
+  }
+  body:not([data-mode='classic']) h1 {
+    font-size: 29px;
+    margin-bottom: 7px;
+  }
+  body:not([data-mode='classic']) #brief {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  body:not([data-mode='classic']) .sub {
+    margin-bottom: 6px;
+  }
+  body:not([data-mode='classic']) .mid {
+    padding-top: 9px;
+  }
+  body:not([data-mode='classic']) .action {
+    min-height: 49px;
+  }
+  body:not([data-mode='classic']) #rules {
+    gap: 5px;
+  }
+  .rail svg:not(.icon) {
+    max-width: 108px;
+  }
+  #legend {
+    margin-top: 5px;
+  }
+  #chapters {
+    padding-top: 10px;
+  }
+}
+@media (min-width: 791px) and (max-height: 740px) {
+  .bar {
+    height: 56px;
+  }
+  .brand img {
+    width: 42px;
+    height: 42px;
+  }
+  #chapters button {
+    min-height: 34px;
+  }
+  .rail svg:not(.icon) {
+    max-width: 98px;
+  }
+}
+body:not([data-mode='classic']) .world.grabbing #carriage {
+  transition: none;
 }
 @media (max-width: 1010px) {
   .rail {

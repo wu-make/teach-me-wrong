@@ -1,5 +1,7 @@
 import { campaign, initial, pick, turn, teach, exam, solve, resolve, dayCode, worlds } from './rules.js';
 import { createArcade } from './arcade.js';
+import { applyMoves, readDraft, writeDraft } from './draft.js';
+import { markup, text } from './render.js';
 import { studio, toy } from './studio.js';
 import { words } from './words.js';
 import { icon, toolIcon } from './icons.js';
@@ -38,6 +40,7 @@ const completed = new Set(
 );
 let code, level, scene, rules, history, round, phase, result, controller, toastTimer, suggestion, arcade;
 let examples = [],
+  rounds = [],
   review = -1,
   hintsUsed = false;
 const blind = () => code[0] === 'b';
@@ -69,17 +72,38 @@ function chrome() {
   title('#create', t.make);
   $('#lang').innerHTML = icon('globe') + t.lang;
   title('#lang', isZh() ? 'English' : '简体中文');
+  soundControl();
+  $('#tag').textContent = t.tag;
+}
+function soundControl() {
   $('#sound').innerHTML = icon(enabled ? 'sound' : 'mute');
   title('#sound', enabled ? t.sound : t.mute);
   $('#sound').setAttribute('aria-pressed', String(enabled));
-  $('#tag').textContent = t.tag;
 }
 
 // A few milliseconds of filtered noise for the switches and the grab motor.
+let warming = false;
 function tick(duration = 0.055, frequency = 1300) {
   if (!enabled || !window.AudioContext) return;
+  if (!ctx) {
+    if (warming) return;
+    warming = true;
+    // Let the first tap paint before opening the system audio device.
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        warming = false;
+        if (!enabled || document.hidden) return;
+        try {
+          ctx = new AudioContext();
+          tick(duration, frequency);
+        } catch {
+          /* Muted platform. */
+        }
+      }, 0),
+    );
+    return;
+  }
   try {
-    ctx ??= new AudioContext();
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     const b = ctx.createBuffer(1, Math.round(ctx.sampleRate * duration), ctx.sampleRate);
     const data = b.getChannelData(0);
@@ -113,9 +137,9 @@ function url(id) {
   u.searchParams.set('lang', lang);
   return u.href;
 }
-function start(id, nav = true) {
+function start(id, nav = true, resume = false) {
   controller?.abort();
-  arcade?.stop();
+  arcade?.dispose();
   arcade = null;
   controller = null;
   $('#dialog').close();
@@ -136,23 +160,25 @@ function start(id, nav = true) {
   $('#ops').style.gridTemplateColumns = '';
   if (nav && new URL(location.href).searchParams.get('p') !== code)
     window.history.pushState(null, '', url(code));
-  rules = level.mode ? [] : initial(level);
-  scene = level.start;
-  history = [];
-  round = 1;
-  phase = 'edit';
+  const draft = resume ? readDraft(code, level) : null;
+  rules = level.mode ? [] : (draft?.rules ?? initial(level));
+  scene = draft?.scene ?? level.start;
+  rounds = draft?.moves ?? [[]];
+  history = rounds.at(-1);
+  round = rounds.length;
+  phase = draft?.probing ? 'predict' : 'edit';
   result = null;
   suggestion = -1;
-  examples = [scene];
+  examples = draft?.examples ?? [scene];
   review = -1;
-  hintsUsed = false;
+  hintsUsed = draft?.hinted ?? false;
   if (level.mode) {
     arcade = createArcade(level, {
       stage,
       number: pad(lessonNo()),
       tick,
       toast,
-      glyph,
+      draft,
       opDesc,
       modal,
       words: () => t,
@@ -166,6 +192,7 @@ function start(id, nav = true) {
     });
   } else draw(true);
   render();
+  if (draft) toast(isZh() ? '已恢复上次的解题进度' : 'Resumed your puzzle');
   if (nav && window.scrollY > 50) scrollTo({ top: 0, behavior: 'instant' });
 }
 function draw(instant = false) {
@@ -213,7 +240,11 @@ const ruleSet = (candidates, answer, wrong) =>
     .join('');
 const opDesc = ([axis, index]) =>
   t.ops[axis] + ' · ' + (index ? ['', 'A ↔ B', 'B ↔ C', 'A ↔ C'][index] : t.rot);
+let navKey;
 function navigation(no) {
+  const key = [lang, no, completed.size].join(':');
+  if (key === navKey) return;
+  navKey = key;
   const chapter = Math.max(0, Math.floor((no - 1) / 6));
   const focus = document.activeElement?.dataset;
   $('#chapters').setAttribute('aria-label', isZh() ? '章节' : 'Chapters');
@@ -234,7 +265,21 @@ function navigation(no) {
   if (focus?.level) $(`[data-level="${focus.level}"]`)?.focus({ preventScroll: true });
   if (focus?.chapter) $(`[data-chapter="${focus.chapter}"]`)?.focus({ preventScroll: true });
 }
+function checkpoint() {
+  if (phase === 'won') {
+    writeDraft(code, null, false);
+    return;
+  }
+  if (!['edit', 'evidence', 'predict', 'more'].includes(phase)) return;
+  const data = arcade
+    ? arcade.draft()
+    : round > 1 || history.length || phase === 'more' || hintsUsed
+      ? { moves: phase === 'more' ? [...rounds, []] : rounds }
+      : null;
+  writeDraft(code, data, hintsUsed);
+}
 function render() {
+  checkpoint();
   const edit = phase === 'edit',
     won = phase === 'won',
     miss = phase === 'lost' || phase === 'more',
@@ -243,11 +288,12 @@ function render() {
     remaining = level.limit - history.length,
     chosen = !arcade && edit && !blind() ? pending() : rules;
   document.body.dataset.phase = phase;
+  $('#skip').hidden = !busy || stage.clock.instant();
   navigation(no);
   $('#daily').classList.toggle('active', code[0] === 'd');
   $('#create').classList.toggle('active', code[0] === 'v' || blind());
-  $('#share [data-t]').textContent = won || miss ? t.score : t.share;
-  $('#mode').textContent = (review >= 0 ? t.review : t[phase] || '').toUpperCase();
+  text($('#share [data-t]'), won || miss ? t.score : t.share);
+  if (!arcade) text($('#mode'), (review >= 0 ? t.review : t[phase] || '').toUpperCase());
   $('#mode').dataset.phase = phase;
   const number = no
     ? isZh()
@@ -256,22 +302,25 @@ function render() {
     : code[0] === 'd'
       ? t.date + ' · ' + code.slice(5, 7) + '/' + code.slice(7)
       : t.special;
-  $('#number').textContent = number;
+  text($('#number'), number);
   if (arcade) {
     arcade.render();
     if (won) {
       $('#round').textContent = t.progress(completed.size);
-      $('#submit').innerHTML = icon('next') + (no === campaign.length ? t.all : t.next);
+      markup($('#submit'), icon('next') + (no === campaign.length ? t.all : t.next));
     }
     return;
   }
-  $('#goal').innerHTML = won
-    ? t.win
-    : miss
-      ? phase === 'more'
-        ? t.oops2
-        : t.oops
-      : t.pick + '<em>' + name(level.goal) + '</em>';
+  markup(
+    $('#goal'),
+    won
+      ? t.win
+      : miss
+        ? phase === 'more'
+          ? t.oops2
+          : t.oops
+        : t.pick + '<em>' + name(level.goal) + '</em>',
+  );
   let brief = round > 1 ? t.keep : level.demos > 1 ? t.start2 : t.start;
   if (blind()) brief = t.blindNote;
   if (busy) brief = phase === 'watch' ? t.seen : t.testing;
@@ -289,34 +338,48 @@ function render() {
         : history.length || round > 1
           ? t.thinking
           : t.brain;
-  $('#rules').innerHTML = ruleSet(chosen, won || miss, miss ? result.rule : null);
+  markup($('#rules'), ruleSet(chosen, won || miss, miss ? result.rule : null));
   $('#toolsTitle').textContent = won || miss ? t.review : edit ? t.tools : t.doneTools;
   $('#moves').hidden = $('#undo').hidden = won || miss;
-  $('#moves').innerHTML =
+  markup(
+    $('#moves'),
     Array.from(
       { length: level.limit },
       (_, i) => `<i aria-hidden="true" class="${i < remaining ? '' : 'off'}"></i>`,
-    ).join('') + t.left(remaining);
+    ).join('') + t.left(remaining),
+  );
   $('#round').textContent =
     won && no ? t.progress(completed.size) : t.demo + ' ' + round + ' / ' + level.demos;
   $('#undo').disabled = !edit || !history.length;
-  const active = document.activeElement?.dataset.op;
-  $('#ops').innerHTML = level.ops
-    .map(
-      ([axis, index], i) =>
-        `<button data-op="${i}" data-axis="${axis}" title="${opDesc([axis, index])}" aria-label="${opDesc([axis, index])}" class="op ${suggestion === i ? 'suggest' : ''}" ${edit && remaining ? '' : 'disabled'}>${icon(toolIcon[axis])}${t.ops[axis]}${index ? '<small>' + ['', 'A↔B', 'B↔C', 'A↔C'][index] + '</small>' : ''}</button>`,
-    )
-    .join('');
-  if (won || miss) {
+  if (!won && !miss) {
+    markup(
+      $('#ops'),
+      level.ops
+        .map(
+          ([axis, index], i) =>
+            `<button data-op="${i}" data-axis="${axis}" title="${opDesc([axis, index])}" aria-label="${opDesc([axis, index])}" class="op">${icon(toolIcon[axis])}${t.ops[axis]}${index ? '<small>' + ['', 'A↔B', 'B↔C', 'A↔C'][index] + '</small>' : ''}</button>`,
+        )
+        .join(''),
+    );
+    $('#ops')
+      .querySelectorAll('button')
+      .forEach((button, i) => {
+        button.disabled = !edit || !remaining;
+        button.classList.toggle('suggest', suggestion === i);
+      });
+    $('#ops').style.gridTemplateColumns = '';
+  } else {
     $('#ops').style.gridTemplateColumns = 'repeat(' + (examples.length + 1) + ',minmax(0,1fr))';
-    $('#ops').innerHTML = [...examples, result.world]
-      .map((_, i) => {
-        const idx = i === examples.length ? -1 : i;
-        return `<button data-review="${idx}" class="op" aria-pressed="${review === idx}">${i === 0 ? t.first : i === examples.length ? t.showTest : t.demo + ' ' + i}</button>`;
-      })
-      .join('');
-  } else $('#ops').style.gridTemplateColumns = '';
-  if (active != null) $(`[data-op="${active}"]`)?.focus({ preventScroll: true });
+    markup(
+      $('#ops'),
+      [...examples, result.world]
+        .map((_, i) => {
+          const idx = i === examples.length ? -1 : i;
+          return `<button data-review="${idx}" class="op" aria-pressed="${review === idx}">${i === 0 ? t.first : i === examples.length ? t.showTest : t.demo + ' ' + i}</button>`;
+        })
+        .join(''),
+    );
+  }
   $('#submit').disabled = busy;
   const action = edit
     ? t.teach
@@ -331,8 +394,10 @@ function render() {
               ? t.next
               : t.back
           : t[phase];
-  $('#submit').innerHTML =
-    icon(edit ? 'play' : phase === 'lost' ? 'reset' : busy ? 'brain' : 'next') + action;
+  markup(
+    $('#submit'),
+    icon(edit ? 'play' : phase === 'lost' ? 'reset' : busy ? 'brain' : 'next') + action,
+  );
   const board = displayWorld();
   const description =
     board.map((v, i) => ABC[i] + ' ' + v.map((j, a) => t.words[a][j]).join(' ')).join(', ') +
@@ -352,7 +417,7 @@ function editBoard(i) {
     toast(t.exhausted);
     return;
   }
-  history.push(scene);
+  history.push(i);
   scene = turn(scene, level.ops[i]);
   suggestion = -1;
   tick();
@@ -362,7 +427,8 @@ function editBoard(i) {
 function undo() {
   if (arcade) return arcade.undo();
   if (phase !== 'edit' || !history.length) return;
-  scene = history.pop();
+  history.pop();
+  scene = applyMoves(level, examples.at(-1), history);
   suggestion = -1;
   tick();
   draw();
@@ -399,7 +465,6 @@ function confetti() {
       `<b style="background:${['#ffcc3d', '#ff735f', '#65e6c5', '#b291ff'][i % 4]};left:${Math.random() * 100}%;--drift:${Math.random() * 140 - 70}px;animation-delay:${Math.random() * 0.48}s"></b>`,
   ).join('');
 }
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, reduced() ? 35 : ms));
 async function demonstrate() {
   if (phase !== 'edit') return;
   examples.push(scene);
@@ -410,11 +475,12 @@ async function demonstrate() {
   const click = () => tick(0.14, 600);
   suggestion = -1;
   rules = pending();
+  stage.clock.begin();
   phase = 'watch';
   render();
   try {
     await stage.grab(scene, pick(scene, level.goal), 'focus', signal, click);
-    await wait(220);
+    await stage.clock.wait(220, signal);
     if (signal.aborted) return;
     // Cancel only the first grab's filled keyframes, then start a fresh take.
     run.abort();
@@ -430,7 +496,7 @@ async function demonstrate() {
   draw(true);
   stage.hidePointer();
   render();
-  await wait(480);
+  await stage.clock.wait(480, test);
   if (test.aborted) return;
   try {
     await stage.grab(result.world, result.chosen, correct ? 'happy' : 'oops', test, click);
@@ -461,6 +527,7 @@ function submit() {
       controller.abort();
       round++;
       history = [];
+      rounds.push(history);
       review = -1;
       phase = 'edit';
       draw(true);
@@ -503,7 +570,8 @@ function share(custom = false) {
     goal = level.goal ?? [0, 1];
   const shareResult = !custom && ['won', 'lost', 'more'].includes(phase);
   const heading = custom ? t.make : shareResult ? t.score : t.share;
-  const randomId = () => 'v1-' + goal.join('') + '-' + Math.random().toString(36).slice(2, 9);
+  const randomId = () =>
+    'v1-' + goal.join('') + '-' + Math.random().toString(36).slice(2, 9).padEnd(7, '0');
   if (custom) id = randomId();
   modal(
     heading,
@@ -632,24 +700,31 @@ $('#ops').onclick = (e) => {
 };
 $('#steps').onclick = (e) => {
   const btn = e.target.closest('button');
-  if (btn) start(btn.dataset.level);
+  if (btn && btn.dataset.level !== code) start(btn.dataset.level);
 };
 $('#chapters').onclick = (e) => {
   const button = e.target.closest('[data-chapter]');
   if (!button) return;
   const first = Number(button.dataset.chapter) * 6 + 1;
   const ids = Array.from({ length: 6 }, (_, i) => 'l' + (first + i));
-  start(ids.find((id) => !completed.has(id)) || ids[0]);
+  const next = ids.find((id) => !completed.has(id)) || ids[0];
+  if (next !== code) start(next);
 };
 $('#rules').onclick = (e) => {
   const btn = e.target.closest('[data-belt]');
   if (btn) arcade?.inspect(Number(btn.dataset.belt));
 };
 $('#submit').onclick = submit;
+$('#skip').onclick = () => {
+  if (phase === 'watch' || phase === 'test') stage.clock.skip();
+};
 $('#undo').onclick = undo;
 $('#reset').onclick = () => start(code, false);
 $('#hint').onclick = hint;
-$('#daily').onclick = () => start('d' + dayCode());
+$('#daily').onclick = () => {
+  const today = 'd' + dayCode();
+  if (today !== code) start(today);
+};
 $('#help').onclick = () => help();
 $('#explain').onclick = () => help(true);
 $('#create').onclick = () => share(true);
@@ -657,13 +732,13 @@ $('#share').onclick = () => share();
 $('#sound').onclick = () => {
   enabled = !enabled;
   save('sound', enabled ? 'on' : 'off');
-  chrome();
+  soundControl();
   tick();
 };
 $('#lang').onclick = () => {
   lang = isZh() ? 'en' : 'zh';
   save('lang', lang);
-  window.history.replaceState(null, '', url(code));
+  window.history.replaceState(window.history.state, '', url(code));
   chrome();
   render();
 };
@@ -673,7 +748,7 @@ $('#studio').onpointermove = (e) => {
   stage.point(Math.min(2, Math.max(0, Math.floor((3 * (e.clientX - r.left)) / r.width))));
 };
 $('#studio').onpointerleave = () => {
-  if (phase === 'edit') stage.point(pick(scene, level.goal));
+  if (phase === 'edit' && !reduced()) stage.point(arcade ? 1 : pick(scene, level.goal));
 };
 dialog.onclick = (e) => {
   if (e.target !== dialog) return;
@@ -684,6 +759,7 @@ dialog.onclick = (e) => {
 window.addEventListener('keydown', (e) => {
   if (dialog.open || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
   if (['1', '2', '3', '4'].includes(e.key)) editBoard(Number(e.key) - 1);
+  if (e.key.toLowerCase() === 's' && !$('#skip').hidden) $('#skip').click();
   if (e.key.toLowerCase() === 'z') undo();
   if (e.key.toLowerCase() === 'h') hint();
   if (e.key === 'Enter' && !e.target.closest('a,button,input,select')) {
@@ -695,7 +771,7 @@ window.addEventListener('popstate', () => {
   const params = new URLSearchParams(location.search);
   lang = language(params.get('lang')) || lang;
   chrome();
-  start(params.get('p') || 'l1', false);
+  start(params.get('p') || 'l1', false, true);
 });
 chrome();
-start(qs.get('p') || 'l1', false);
+start(qs.get('p') || 'l1', false, true);
