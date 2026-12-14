@@ -6,14 +6,14 @@
     <title>Teach Me Wrong · Teach a robot with counterexamples</title>
     <meta
       name="description"
-      content="Pip got it right for the wrong reason. Teach a tiny robot with examples, catch its shortcuts and send a puzzle to a friend. 教小钳抓玩具，看看它到底学会了什么。"
+      content="24 robot puzzles. Teach Pip, set traps, deduce its rule and program four claws at once. 24 关机器教学小游戏，布置陷阱、反推规则、同步指挥四个夹爪。"
     />
     <meta name="theme-color" content="#faf6eb" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Teach Me Wrong · Can you outsmart Pip?" />
     <meta
       property="og:description"
-      content="One robot. Four possible rules. Can you teach it with one more example?"
+      content="24 puzzles. Teach a robot, catch it taking shortcuts and write one program for four claws."
     />
     <meta property="og:image" content="https://wu-make.github.io/teach-me-wrong/docs/cover.png" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -21,6 +21,7 @@
     <link rel="preload" href="./assets/fredoka.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="./assets/nunito.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./src/main.css" />
+    <link rel="stylesheet" href="./src/chapters.css" />
   </head>
   <body>
     <header class="top">
@@ -49,9 +50,10 @@
       </div>
     </header>
     <main class="wrap">
+      <nav id="chapters" aria-label="Chapters"></nav>
       <section class="path">
         <div class="track">
-          <strong data-t="lessons"></strong>
+          <strong id="total"></strong>
           <div id="steps"></div>
         </div>
         <div class="special">
@@ -72,6 +74,7 @@
             <div id="bits" aria-hidden="true"></div>
           </div>
           <div class="deck">
+            <div id="program" hidden></div>
             <div class="toolrow">
               <strong id="toolsTitle"></strong><span id="moves"></span
               ><button id="undo" class="plain">
@@ -100,6 +103,7 @@
               <button id="explain" class="plain"><span data-icon="info"></span></button>
             </div>
             <div id="rules"></div>
+            <div id="legend" hidden></div>
           </div>
           <div class="bottom">
             <div class="before">

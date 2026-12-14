@@ -115,6 +115,17 @@ test('all nine friend goals solve in normal and blind mode with the same deal', 
         assert.deepEqual(level, challenge(String(n), axis, v));
         play(level);
       }
-  for (const code of ['l0', 'l7', '?', 'd-', 'v1-33-a', 'b1-21-@', 'v1-01-123456789'])
+  for (const code of [
+    'l0',
+    'l25',
+    'l01',
+    'l100',
+    'l1junk',
+    '?',
+    'd-',
+    'v1-33-a',
+    'b1-21-@',
+    'v1-01-123456789',
+  ])
     assert.equal(resolve(code), null);
 });

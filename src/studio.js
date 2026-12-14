@@ -62,6 +62,7 @@ function wall() {
     <rect width="780" height="390" fill="url(#tiles)" opacity=".48"/>
     <path d="M215 0L-40 313V240L154 0ZM252 0L-36 362V350L240 0ZM532 0L198 409H352L676 0Z" fill="#f5fff2" opacity=".19"/>
     <g opacity=".57"><use href="#sidewall"/><use href="#sidewall" transform="translate(780 0) scale(-1 1)"/></g>
+    <g id="decor" opacity=".40" stroke-width="2.5" stroke-linejoin="round" fill="none"></g>
     <g fill="#387776" opacity=".28"><rect x="114" y="194" width="98" height="39" fill="url(#pips)"/><rect x="571" y="194" width="95" height="39" fill="url(#pips)"/>
     <text id="wallId" x="610" y="154" text-anchor="middle" style="font:86px Fredoka, sans-serif;letter-spacing:3px">01</text>
     <path d="M129 123h14l13 16-13 16h-14l13-16zM155 123h14l13 16-13 16h-14l13-16zM181 123h14l13 16-13 16h-14l13-16z"/>
@@ -156,7 +157,7 @@ export function studio(mount) {
     ${x.map((cx) => `<ellipse cx="${cx}" cy="389" rx="80" ry="15" fill="#142533" opacity=".34"/>`).join('')}
     ${x.map((cx, i) => `<g id="toy${i}"><g class="load"></g></g>`).join('')}
     <g id="pointer"><path d="M-16 -15Q-21 -20 -14 -20H14Q21 -20 16 -15L4 -2Q0 2 -4 -2Z" fill="#ffda48" stroke="#20252a" stroke-linejoin="round" stroke-width="3.5"/></g>
-    ${robot}</svg>`;
+    ${robot}<g id="signals"></g></svg>`;
   const get = (sel) => mount.querySelector(sel);
   const group = get('#carriage'),
     body = get('#pip'),
@@ -164,6 +165,41 @@ export function studio(mount) {
     gaze = get('#gaze');
   const loads = x.map((_, i) => get('#toy' + i));
   let old = null;
+  let home = 1;
+  const decor = {
+    trap: `<g stroke="#9f4b2d"><defs><g id="gear"><circle r="29" stroke-width="12" stroke-dasharray="10.1 5.1"/><circle r="17"/><circle r="6"/></g></defs>
+    <use href="#gear" transform="translate(121 202) rotate(26) scale(.75)"/>
+    <use href="#gear" transform="translate(170 216) scale(.82)"/>
+    <use href="#gear" transform="translate(590 208) rotate(35)"/><path d="M621 208H720M621 219H720"/></g>`,
+    case: `<g stroke="#3c4983"><path fill="#fff2b2" opacity=".56" stroke="none" d="M0 48L180 350H370L85 48ZM780 48 600 350H410L695 48Z"/>
+    <path d="M88 124v-15h15m99 0h15v15M88 200v15h15m99 0h15v-15" stroke-width="5"/>
+    <g transform="translate(577 202) rotate(-13)"><circle r="27" stroke-width="6"/><path d="M19 19l28 28" stroke-width="11" stroke-linecap="round"/><path d="M-17 -1q1-13 14-16"/></g></g>`,
+    tape: `<g stroke="#78509f" fill="#fff5d3"><path d="M42 210H114L164 160H237M8 199H105L158 146H199M767 244H690L633 187H563M770 260H685L630 203H598" fill="none" stroke-width="4"/>
+    <circle cx="237" cy="160" r="7"/><circle cx="199" cy="146" r="7"/><circle cx="563" cy="187" r="7"/><circle cx="598" cy="203" r="7"/></g>`,
+  };
+  function theme(mode) {
+    get('#decor').innerHTML = decor[mode] || '';
+    get('.world').dataset.mode = mode || 'classic';
+  }
+  function mark(slots = [], head = 1) {
+    hidePointer();
+    point(1);
+    home = head;
+    group.style.transform = `translate(${x[head]}px,0)`;
+    get('#signals').innerHTML = slots
+      .map((slot, i) => {
+        const count = slots.filter((v) => v === slot).length;
+        const offset = slots.slice(0, i).filter((v) => v === slot).length - (count - 1) / 2;
+        return `<g transform="translate(${x[slot] + offset * 43} 258)" stroke="${ink}" stroke-width="3.4">
+       ${
+         i === 0
+           ? '<path d="M0 -22 7 -8 22 -6 11 5 14 20 0 13 -14 20 -11 5 -22 -6 -7 -8Z" fill="#ffcf2d"/>'
+           : `<circle r="18" fill="${i === 1 ? '#8ff2dc' : '#f6b5ef'}"/><text font-family="Fredoka,sans-serif" text-anchor="middle" font-size="24" stroke="none" fill="#22252a" y="8">${i}</text>`
+       }
+      </g>`;
+      })
+      .join('');
+  }
   function face(name) {
     const mask = get('#mood');
     mask.setAttribute('fill', name === 'oops' ? '#ff9d82' : '#a6ffeb');
@@ -172,6 +208,8 @@ export function studio(mount) {
     mask.innerHTML = faces[name];
   }
   function show(scene, aim, id, instant = false) {
+    get('#signals').replaceChildren();
+    home = 1;
     get('#jawL').style.transform = get('#jawR').style.transform = '';
     for (const load of loads) load.firstElementChild.style.transform = '';
     get('#wallId').textContent = id;
@@ -230,8 +268,8 @@ export function studio(mount) {
     face('focus');
     await animate(
       group,
-      [{ transform: 'translateX(390px)' }, { transform: `translateX(${x[i]}px)` }],
-      i === 1 ? 100 : 315,
+      [{ transform: `translateX(${x[home]}px)` }, { transform: `translateX(${x[i]}px)` }],
+      i === home ? 100 : 315,
     );
     await animate(body, move(0, 100), 310);
     click();
@@ -260,5 +298,5 @@ export function studio(mount) {
     get('#jawR').style.transform = `translateX(${-spread}px)`;
     face(verdict);
   }
-  return { show, grab, face, point, hidePointer, review };
+  return { show, grab, face, point, hidePointer, review, mark, theme };
 }

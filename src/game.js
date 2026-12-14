@@ -1,4 +1,5 @@
-import { lessons, initial, pick, turn, teach, exam, solve, resolve, dayCode, worlds } from './rules.js';
+import { campaign, initial, pick, turn, teach, exam, solve, resolve, dayCode, worlds } from './rules.js';
+import { createArcade } from './arcade.js';
 import { studio, toy } from './studio.js';
 import { words } from './words.js';
 import { icon, toolIcon } from './icons.js';
@@ -33,15 +34,15 @@ const ABC = 'ABC',
 const completed = new Set(
   get('passed')
     .split(',')
-    .filter((v) => /^l[1-6]$/.test(v)),
+    .filter((v) => v.startsWith('l') && resolve(v)),
 );
-let code, level, scene, rules, history, round, phase, result, controller, toastTimer, suggestion;
+let code, level, scene, rules, history, round, phase, result, controller, toastTimer, suggestion, arcade;
 let examples = [],
   review = -1,
   hintsUsed = false;
 const blind = () => code[0] === 'b';
 const isZh = () => lang === 'zh';
-const lessonNo = () => (code[0] === 'l' ? Number(code[1]) : 0);
+const lessonNo = () => (code[0] === 'l' ? Number(code.slice(1)) : 0);
 const label = ([a, b]) => t.words[a][b];
 const pending = () => teach(rules, scene, level.goal);
 const name = ([a, b]) => t.target[a * 3 + b];
@@ -114,6 +115,8 @@ function url(id) {
 }
 function start(id, nav = true) {
   controller?.abort();
+  arcade?.stop();
+  arcade = null;
   controller = null;
   $('#dialog').close();
   $('#bits').replaceChildren();
@@ -121,13 +124,19 @@ function start(id, nav = true) {
   level = resolve(id);
   if (!level) {
     id = 'l1';
-    level = lessons[0];
+    level = campaign[0];
     toast(t.outdated);
   }
   code = id;
+  document.body.dataset.mode = level.mode || 'classic';
+  stage.theme(level.mode);
+  $('#program').hidden = $('#legend').hidden = true;
+  $('#rules').className = '';
+  $('#ops').classList.remove('scenes');
+  $('#ops').style.gridTemplateColumns = '';
   if (nav && new URL(location.href).searchParams.get('p') !== code)
     window.history.pushState(null, '', url(code));
-  rules = initial(level);
+  rules = level.mode ? [] : initial(level);
   scene = level.start;
   history = [];
   round = 1;
@@ -137,7 +146,25 @@ function start(id, nav = true) {
   examples = [scene];
   review = -1;
   hintsUsed = false;
-  draw(true);
+  if (level.mode) {
+    arcade = createArcade(level, {
+      stage,
+      number: pad(lessonNo()),
+      tick,
+      toast,
+      glyph,
+      opDesc,
+      modal,
+      words: () => t,
+      zh: isZh,
+      phase: () => phase,
+      update(next) {
+        if (next) phase = next;
+        if (next === 'won') complete();
+        render();
+      },
+    });
+  } else draw(true);
   render();
   if (nav && window.scrollY > 50) scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -186,6 +213,27 @@ const ruleSet = (candidates, answer, wrong) =>
     .join('');
 const opDesc = ([axis, index]) =>
   t.ops[axis] + ' · ' + (index ? ['', 'A ↔ B', 'B ↔ C', 'A ↔ C'][index] : t.rot);
+function navigation(no) {
+  const chapter = Math.max(0, Math.floor((no - 1) / 6));
+  const focus = document.activeElement?.dataset;
+  $('#chapters').setAttribute('aria-label', isZh() ? '章节' : 'Chapters');
+  $('#chapters').innerHTML = t.chapters
+    .map((name, c) => {
+      const count = campaign
+        .slice(6 * c, 6 * c + 6)
+        .filter((_, i) => completed.has('l' + (c * 6 + i + 1))).length;
+      return `<button data-chapter="${c}" aria-pressed="${no > 0 && c === chapter}">${icon(['brain', 'bolt', 'search', 'code'][c])}${name}<small>${count}/6</small></button>`;
+    })
+    .join('');
+  $('#total').textContent = t.lessons + ' · ' + completed.size + '/' + campaign.length;
+  $('#steps').innerHTML = Array.from({ length: 6 }, (_, i) => {
+    const j = chapter * 6 + i + 1,
+      done = completed.has('l' + j);
+    return `<button class="${done ? 'done' : ''}" aria-label="${isZh() ? '第 ' + j + ' 关' : 'Lesson ' + j}" aria-current="${j === no}" data-level="l${j}">${pad(j)}</button>`;
+  }).join('');
+  if (focus?.level) $(`[data-level="${focus.level}"]`)?.focus({ preventScroll: true });
+  if (focus?.chapter) $(`[data-chapter="${focus.chapter}"]`)?.focus({ preventScroll: true });
+}
 function render() {
   const edit = phase === 'edit',
     won = phase === 'won',
@@ -193,18 +241,13 @@ function render() {
     busy = phase === 'watch' || phase === 'test';
   const no = lessonNo(),
     remaining = level.limit - history.length,
-    chosen = edit && !blind() ? pending() : rules;
+    chosen = !arcade && edit && !blind() ? pending() : rules;
   document.body.dataset.phase = phase;
-  $('#steps').innerHTML = lessons
-    .map(
-      (_, i) =>
-        `<button class="${completed.has('l' + (i + 1)) ? 'done' : ''}" aria-label="${isZh() ? '第 ' + (i + 1) + ' 关' : 'Lesson ' + (i + 1)}" aria-current="${i + 1 === no}" data-level="l${i + 1}">${pad(i + 1)}</button>`,
-    )
-    .join('');
+  navigation(no);
   $('#daily').classList.toggle('active', code[0] === 'd');
   $('#create').classList.toggle('active', code[0] === 'v' || blind());
   $('#share [data-t]').textContent = won || miss ? t.score : t.share;
-  $('#mode').textContent = (review >= 0 ? t.review : t[phase]).toUpperCase();
+  $('#mode').textContent = (review >= 0 ? t.review : t[phase] || '').toUpperCase();
   $('#mode').dataset.phase = phase;
   const number = no
     ? isZh()
@@ -214,6 +257,14 @@ function render() {
       ? t.date + ' · ' + code.slice(5, 7) + '/' + code.slice(7)
       : t.special;
   $('#number').textContent = number;
+  if (arcade) {
+    arcade.render();
+    if (won) {
+      $('#round').textContent = t.progress(completed.size);
+      $('#submit').innerHTML = icon('next') + (no === campaign.length ? t.all : t.next);
+    }
+    return;
+  }
   $('#goal').innerHTML = won
     ? t.win
     : miss
@@ -274,7 +325,7 @@ function render() {
       : phase === 'lost'
         ? t.again
         : won
-          ? no === 6
+          ? no === campaign.length
             ? t.all
             : no
               ? t.next
@@ -295,6 +346,7 @@ function render() {
     : brief;
 }
 function editBoard(i) {
+  if (arcade) return arcade.edit(i);
   if (phase !== 'edit' || !level.ops[i]) return;
   if (history.length >= level.limit) {
     toast(t.exhausted);
@@ -308,6 +360,7 @@ function editBoard(i) {
   render();
 }
 function undo() {
+  if (arcade) return arcade.undo();
   if (phase !== 'edit' || !history.length) return;
   scene = history.pop();
   suggestion = -1;
@@ -316,6 +369,13 @@ function undo() {
   render();
 }
 function hint() {
+  if (arcade) {
+    if (!$('#hint').hidden) {
+      hintsUsed = true;
+      arcade.hint();
+    }
+    return;
+  }
   if (phase !== 'edit' || blind()) return;
   hintsUsed = true;
   const plan = solve(level, scene, rules, level.limit - history.length, level.demos - round + 1);
@@ -380,16 +440,20 @@ async function demonstrate() {
   }
   if (test.aborted) return;
   phase = correct ? 'won' : round < level.demos ? 'more' : 'lost';
-  if (correct) {
-    if (lessonNo()) {
-      completed.add(code);
-      save('passed', [...completed].join(','));
-    }
-    confetti();
-  }
+  if (correct) complete();
   render();
 }
+function complete() {
+  if (lessonNo()) {
+    for (const saved of get('passed').split(','))
+      if (saved.startsWith('l') && resolve(saved)) completed.add(saved);
+    completed.add(code);
+    save('passed', [...completed].join(','));
+  }
+  confetti();
+}
 function submit() {
+  if (arcade && phase !== 'won') return arcade.submit();
   switch (phase) {
     case 'edit':
       return demonstrate();
@@ -406,7 +470,7 @@ function submit() {
       start(code, false);
       break;
     case 'won':
-      if (lessonNo() === 6) return report();
+      if (lessonNo() === campaign.length) return report();
       start('l' + (lessonNo() + 1));
       break;
   }
@@ -421,6 +485,7 @@ function modal(heading, body) {
   if (!dialog.open) dialog.showModal();
 }
 function help(deep = false) {
+  if (arcade) return arcade.help();
   const ok = ' <button id="ok" class="action">' + t.ok + '</button>';
   const visual = mini(level.start, pick(level.start, level.goal));
   modal(
@@ -435,7 +500,7 @@ function help(deep = false) {
 }
 function share(custom = false) {
   let id = code,
-    goal = level.goal;
+    goal = level.goal ?? [0, 1];
   const shareResult = !custom && ['won', 'lost', 'more'].includes(phase);
   const heading = custom ? t.make : shareResult ? t.score : t.share;
   const randomId = () => 'v1-' + goal.join('') + '-' + Math.random().toString(36).slice(2, 9);
@@ -485,11 +550,13 @@ function share(custom = false) {
   refresh();
   input.onclick = () => input.select();
   if (shareResult) {
-    let candidates = initial(level);
-    const rows = examples.map((s) => {
-      candidates = teach(candidates, s, goal);
-      return '🟩' + '🟨'.repeat(candidates.length - 1) + '⬜'.repeat(4 - candidates.length);
-    });
+    let candidates = arcade ? [] : initial(level);
+    const rows = arcade
+      ? arcade.score()
+      : examples.map((s) => {
+          candidates = teach(candidates, s, goal);
+          return '🟩' + '🟨'.repeat(candidates.length - 1) + '⬜'.repeat(4 - candidates.length);
+        });
     const summary = [
       'Teach Me Wrong · ' + $('#number').textContent,
       ...rows,
@@ -530,7 +597,7 @@ function share(custom = false) {
   };
 }
 function report() {
-  const all = completed.size === 6;
+  const all = completed.size === campaign.length;
   modal(
     all ? t.graduated : t.progress(completed.size),
     (all ? `<p>${t.graduateText}</p>` : '') +
@@ -539,7 +606,7 @@ function report() {
     <a class="star" href="https://github.com/wu-make/teach-me-wrong" target="_blank" rel="noopener noreferrer">${icon('star')}${t.star}</a>`,
   );
   $('#resume').onclick = () =>
-    start(all ? 'l1' : 'l' + (lessons.findIndex((_, i) => !completed.has('l' + (i + 1))) + 1));
+    start(all ? 'l1' : 'l' + (campaign.findIndex((_, i) => !completed.has('l' + (i + 1))) + 1));
   $('#makeMore').onclick = () => share(true);
 }
 function replay(index) {
@@ -566,6 +633,17 @@ $('#ops').onclick = (e) => {
 $('#steps').onclick = (e) => {
   const btn = e.target.closest('button');
   if (btn) start(btn.dataset.level);
+};
+$('#chapters').onclick = (e) => {
+  const button = e.target.closest('[data-chapter]');
+  if (!button) return;
+  const first = Number(button.dataset.chapter) * 6 + 1;
+  const ids = Array.from({ length: 6 }, (_, i) => 'l' + (first + i));
+  start(ids.find((id) => !completed.has(id)) || ids[0]);
+};
+$('#rules').onclick = (e) => {
+  const btn = e.target.closest('[data-belt]');
+  if (btn) arcade?.inspect(Number(btn.dataset.belt));
 };
 $('#submit').onclick = submit;
 $('#undo').onclick = undo;
@@ -605,7 +683,7 @@ dialog.onclick = (e) => {
 };
 window.addEventListener('keydown', (e) => {
   if (dialog.open || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-  if (['1', '2', '3'].includes(e.key)) editBoard(Number(e.key) - 1);
+  if (['1', '2', '3', '4'].includes(e.key)) editBoard(Number(e.key) - 1);
   if (e.key.toLowerCase() === 'z') undo();
   if (e.key.toLowerCase() === 'h') hint();
   if (e.key === 'Enter' && !e.target.closest('a,button,input,select')) {

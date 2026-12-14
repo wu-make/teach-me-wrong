@@ -1,3 +1,4 @@
+import { extra } from './levels.js';
 // A scene is a row of three toys. Every attribute is a permutation of 0, 1, 2.
 // That makes every hypothesis a total function: it always picks exactly one toy.
 export const SHAPE = 0,
@@ -158,6 +159,7 @@ export const lessons = [
   ),
 ];
 
+export const campaign = [...lessons, ...extra];
 // Keep this sequence stable. A v1 challenge URL must describe the same puzzle
 // in both languages, offline, and on a different device.
 function random(seed) {
@@ -194,7 +196,7 @@ export function dayCode(now = new Date()) {
   ].join('');
 }
 export function resolve(code) {
-  if (/^l[1-6]$/.test(code)) return lessons[Number(code[1]) - 1];
+  if (/^l[1-9]\d?$/.test(code)) return campaign[Number(code.slice(1)) - 1] ?? null;
   if (/^d\d{8}$/.test(code)) return challenge(code);
   const m = /^[vb]1-([0-2])([0-2])-([a-z0-9]{1,8})$/.exec(code);
   return m ? challenge(m[3], Number(m[1]), Number(m[2])) : null;

@@ -22,7 +22,20 @@ You get **one more demonstration**. What would you change so that only one of th
 
 After a miss, use **Replay** to flip between your examples and Pip's test. In a classroom, pause on the last demonstration and ask everyone which toy they'd bet on.
 
-There are six lessons and a daily puzzle. **Challenge a friend** creates a link to a fresh puzzle. **Share result** copies a little scorecard without giving away your moves.
+## Four chapters, 24 levels
+
+| Jump in | Your move |
+| --- | --- |
+| [01–06 · Teach Pip](https://wu-make.github.io/teach-me-wrong/?p=l1&lang=en) | Find a demonstration that rules out the wrong explanations. |
+| [07–12 · Trap Lab](https://wu-make.github.io/teach-me-wrong/?p=l7&lang=en) | Three rules agree. Make the two shortcuts land on the wrong toys. Later, the rules start following neighbours and reflections. |
+| [13–18 · Detective](https://wu-make.github.io/teach-me-wrong/?p=l13&lang=en) | Pick which experiments to run. Pip keeps the hardest group of rules to separate. Once one remains, predict the grab on a fresh belt. |
+| [19–24 · Code Lab](https://wu-make.github.io/teach-me-wrong/?p=l19&lang=en) | Write one sequence of instructions for several claws. A conditional command moves only the claws above a matching toy. |
+
+In [The Last Shift](https://wu-make.github.io/teach-me-wrong/?p=l24&lang=en) you have eight commands for four belts. Watch what happens to belt IV when you finally line up belt I.
+
+[![The last puzzle, with four independent claws sharing one program.](docs/cover.png)](https://wu-make.github.io/teach-me-wrong/?p=l24&lang=en)
+
+All chapters are open. Your browser remembers completed levels. **Daily puzzle** and **Challenge a friend** use the original teaching rules. **Share puzzle** works on any level, and **Share result** copies a scorecard without giving away your moves.
 
 ## What counts as learning?
 
@@ -30,7 +43,7 @@ Pip keeps every single-feature rule consistent with the examples so far. On each
 
 Shape, color and pattern can each be arranged in six orders across the belt. That gives **6 × 6 × 6 = 216** scenes. If a shortcut survives, the game searches them for a counterexample, preferring small changes to the last demonstration. Pip acts out one possible mistake.
 
-A win is exact within this tiny world. It says nothing about how a neural network or physical robot would generalize. The entire learner, test selector and puzzle solver live in [rules.js](src/rules.js).
+That guarantee applies to this teaching game. It says nothing about how a neural network or physical robot would generalize. Read the [original learner](src/rules.js), the [new chapter puzzles](src/levels.js), or the [counterexample search, decision trees and command interpreter](src/challenges.js).
 
 ## Run it
 
@@ -55,7 +68,7 @@ npm run test:browser
 
 Set `ENGINE` to `firefox` or `webkit` after installing the corresponding Playwright browser. Set `SITE` to a deployed base URL ending in a slash to test that copy.
 
-Press **1**, **2** or **3** for the controls from left to right, **Z** to undo, and **H** for a hint. Enter activates the focused button. Reduced motion follows your system setting.
+Press **1–4** for the visible controls from left to right, **Z** to undo an edit, and **H** for a hint. Enter activates the focused button. Reduced motion follows your system setting.
 
 </details>
 

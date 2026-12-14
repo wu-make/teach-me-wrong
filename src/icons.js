@@ -1,5 +1,7 @@
 // Small, hand-drawn controls. The GitHub mark is used only on the repository link.
 const paths = {
+  search: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M6 10q1-4 4-4"/>',
+  code: '<path d="m7 6-5 6 5 6M17 6l5 6-5 6M14 3l-4 18"/>',
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.5Q12 12.4 12 14m0 3h.01"/>',
   info: '<circle cx="12" cy="12" r="9.5"/><path d="M12 7h.01M11 11h1v6h1"/>',
   sound: '<path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',
