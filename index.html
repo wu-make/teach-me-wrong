@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Teach Me Wrong · Teach a robot with counterexamples</title>
+    <meta
+      name="description"
+      content="Pip got it right for the wrong reason. Teach a tiny robot with examples, catch its shortcuts and send a puzzle to a friend. 教小钳抓玩具，看看它到底学会了什么。"
+    />
+    <meta name="theme-color" content="#faf6eb" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Teach Me Wrong · Can you outsmart Pip?" />
+    <meta
+      property="og:description"
+      content="One robot. Four possible rules. Can you teach it with one more example?"
+    />
+    <meta property="og:image" content="https://wu-make.github.io/teach-me-wrong/docs/cover.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./assets/pip.svg" />
+    <link rel="preload" href="./assets/fredoka.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/nunito.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./src/main.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap bar">
+        <a class="brand" href="./" aria-label="Teach Me Wrong"
+          ><img src="./assets/pip.svg" width="51" height="51" alt="" /><span
+            >Teach Me <em>Wrong</em></span
+          ></a
+        >
+        <nav>
+          <button id="help" class="plain">
+            <span data-icon="help"></span><span data-t="help" class="optional"></span>
+          </button>
+          <button id="sound" class="plain"></button>
+          <button id="lang" class="plain"></button>
+          <a
+            class="star"
+            href="https://github.com/wu-make/teach-me-wrong"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Star on GitHub"
+            ><span data-icon="git"></span><span class="optional">GitHub</span
+            ><span data-icon="star"></span><span class="wordStar">Star</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="path">
+        <div class="track">
+          <strong data-t="lessons"></strong>
+          <div id="steps"></div>
+        </div>
+        <div class="special">
+          <button id="daily" class="plain">
+            <span data-icon="day"></span><span data-t="daily"></span>
+          </button>
+          <button id="create" class="plain">
+            <span data-icon="send"></span><span data-t="make"></span>
+          </button>
+        </div>
+      </section>
+      <div class="layout">
+        <section class="cabinet">
+          <div class="scene">
+            <div id="studio" role="img"></div>
+            <div class="live" id="mode"></div>
+            <button class="reset ring" id="reset"><span data-icon="reset"></span></button>
+            <div id="bits" aria-hidden="true"></div>
+          </div>
+          <div class="deck">
+            <div class="toolrow">
+              <strong id="toolsTitle"></strong><span id="moves"></span
+              ><button id="undo" class="plain">
+                <span data-icon="undo"></span><span data-t="undo"></span>
+              </button>
+            </div>
+            <div id="ops"></div>
+          </div>
+        </section>
+        <article class="note">
+          <div class="tape"></div>
+          <div class="intro">
+            <div class="kicker">
+              <strong id="number"></strong
+              ><button id="hint" class="plain">
+                <span data-icon="lamp"></span><span data-t="hint"></span>
+              </button>
+            </div>
+            <h1 id="goal"></h1>
+            <p id="brief"></p>
+          </div>
+          <div class="mid">
+            <div class="sub">
+              <span data-icon="brain"></span>
+              <h2 id="guess"></h2>
+              <button id="explain" class="plain"><span data-icon="info"></span></button>
+            </div>
+            <div id="rules"></div>
+          </div>
+          <div class="bottom">
+            <div class="before">
+              <span id="round"></span
+              ><button id="share" class="plain">
+                <span data-icon="link"></span><span data-t="share"></span>
+              </button>
+            </div>
+            <button id="submit" class="action"></button>
+          </div>
+        </article>
+      </div>
+      <footer>
+        <div><span data-icon="bolt"></span><span id="tag"></span></div>
+        <a href="https://github.com/wu-make/teach-me-wrong" target="_blank" rel="noopener noreferrer"
+          ><span data-t="source"></span> <span data-icon="arrow"></span
+        ></a>
+      </footer>
+      <noscript>Enable JavaScript to play. 请开启浏览器的 JavaScript。</noscript>
+    </main>
+    <dialog id="dialog" aria-labelledby="modalTitle">
+      <form method="dialog">
+        <button class="ring" id="close"><span data-icon="close"></span></button>
+      </form>
+      <div id="content"></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <span id="announce" class="sr" aria-live="polite"></span>
+    <script type="module" src="./src/game.js"></script>
+  </body>
+</html>

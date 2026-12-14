@@ -1,0 +1,14 @@
+{
+  "name": "teach-me-wrong",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node tests/serve.mjs",
+    "test": "node --test tests/rules.test.mjs",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.59.1"
+  }
+}
