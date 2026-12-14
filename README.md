@@ -39,6 +39,18 @@ All chapters are open. Your browser remembers completed levels. **Daily puzzle**
 
 You can refresh the page or use your browser’s Back button to resume an unfinished attempt in the same tab. The reset button clears that attempt. Friends opening the link get a fresh puzzle. During a grab or a long program, select **Skip** or press **S** to jump to the result.
 
+## 72 stars and a one-way ticket
+
+Tap the stars next to **Hint** to see your targets. Clearing a level earns a star. Skipping hints earns another. For the third, finish without a miss in the fewest edits or tests. Undo rewinds the board but still counts the edit. Reset starts a fresh attempt and keeps your best score.
+
+Select **∞ Endless** to start a flight. Each stretch of six puzzles has all six twists, in a shuffled order. Pick Warm-up, Tricky or Expert. The difficulty goes up every six rounds until you reach Expert, where there's no spare move.
+
+- [One-bit witness](https://wu-make.github.io/teach-me-wrong/?p=e1-0abc1234-1&lang=en) only tells you whether Pip picked the starred slot. In [One-way trail](https://wu-make.github.io/teach-me-wrong/?p=e1-0abc1234-5&lang=en), testing a scene shuts off every scene to its left.
+- [Double lock](https://wu-make.github.io/teach-me-wrong/?p=e1-0abc1234-3&lang=en) needs two combinations in sequence. On the [Moving floor](https://wu-make.github.io/teach-me-wrong/?p=e1-0abc1234-6&lang=en), the whole board slides after each move.
+- In [Mirror drive](https://wu-make.github.io/teach-me-wrong/?p=e1-0abc1234-15&lang=en), one claw has its controls reversed. In [Half speed](https://wu-make.github.io/teach-me-wrong/?p=e1-0abc1234-18&lang=en), a claw ignores every even instruction. Can you line up all four in eight steps?
+
+Each link gives everyone the same puzzle. The [generator](src/endless.js) solves and replays each one before it appears. The browser remembers your flight and best stars locally. Levels cleared before the star system start with one star.
+
 ## What counts as learning?
 
 Pip keeps every single-feature rule consistent with the examples so far. On each turn, it drops the rules that would have picked a different toy.

@@ -1,5 +1,14 @@
-import { turn, worlds } from './rules.js';
-import { predict, positions, trapped, investigator, execute, aligned, plan } from './challenges.js';
+import { worlds } from './rules.js';
+import {
+  advance,
+  predict,
+  positions,
+  trapped,
+  investigator,
+  execute,
+  aligned,
+  plan,
+} from './challenges.js';
 import { icon, toolIcon } from './icons.js';
 import { toy } from './studio.js';
 import { markup, text } from './render.js';
@@ -42,6 +51,7 @@ export function createArcade(level, ui) {
     tape = mode === 'tape';
   const detective = detect ? investigator(level) : null;
   const history = ui.draft?.history ?? [];
+  let checkpoint = ui.draft?.checkpoint ?? false;
   let board = ui.draft?.board ?? worlds[level.board],
     heads = ui.draft?.heads ?? level.heads,
     inspectIndex = ui.draft?.inspectIndex ?? 0,
@@ -79,14 +89,20 @@ export function createArcade(level, ui) {
   const countMatch = () => heads.filter((v, i) => v === level.targets[i]).length;
   const casePick = () => predict(scene(), candidates[0]);
   const allCorrect = () =>
-    trap ? trapped(level, board) : tape ? aligned(level, heads) : probing && guess === casePick();
-  const nextProbe = () => level.probes.findIndex((_, i) => !history.some((h) => h.probe === i));
+    trap
+      ? trapped(level, board, checkpoint)
+      : tape
+        ? aligned(level, heads)
+        : probing && guess === casePick();
+  const firstAllowed = () => (level.oneWay && history.length ? history.at(-1).probe + 1 : 0);
+  const nextProbe = () =>
+    level.probes.findIndex((_, i) => i >= firstAllowed() && !history.some((h) => h.probe === i));
 
   function show(instant = false) {
     stage.show(scene(), 1, number, instant);
     if (trap) stage.mark(positions(level, board));
     else if (tape) stage.mark([level.targets[inspectIndex]], heads[inspectIndex]);
-    else stage.mark(probing && guess >= 0 ? [guess] : []);
+    else stage.mark(probing ? (guess >= 0 ? [guess] : []) : level.sensors ? [level.sensors[probe]] : []);
   }
   function summary() {
     const world = scene()
@@ -111,6 +127,50 @@ export function createArcade(level, ui) {
       );
     return world;
   }
+  const lockText = (lock) => ordersForLock(lock).join(' ');
+  function ordersForLock(lock) {
+    return [...'012'].map((i) => ['★', '①', '②'][lock.indexOf(i)]);
+  }
+  function specialRule() {
+    if (level.oneWay)
+      return say(
+        'Find one rule. Each observation closes all tests to its left. Preview freely before you commit.',
+        '找出唯一规则。确认测试后，左边的测试全部失效。先点选预览，再决定从哪开始。',
+      );
+    if (level.via)
+      return say(
+        'Match both locks in order, reading A to C. The first stays open.',
+        '按 A 到 C 的顺序排标记。先开第一道锁，再开第二道。',
+      );
+    if (level.drift)
+      return level.drift === 1
+        ? say(
+            'After each edit, all toys shift one slot right. Match the code from A to C.',
+            '每次操作后，所有玩具自动右移一格。按 A 到 C 排好标记。',
+          )
+        : say(
+            'After each edit, all toys shift one slot left. Match the code from A to C.',
+            '每次操作后，所有玩具自动左移一格。按 A 到 C 排好标记。',
+          );
+    if (level.sensors)
+      return say(
+        'Only a yes or no: did Pip pick ★? Separate the rules, then call the final slot.',
+        '探测器只回答小钳是否选了 ★。排除干扰规则，再预测最后一抓。',
+      );
+    if (level.reverse != null)
+      return (
+        say('Align every claw with ★. On belt ', '让所有夹爪对准 ★。第 ') +
+        numbers[level.reverse] +
+        say(', left and right swap. A↔B becomes B↔C.', ' 条左右反转，A↔B 也会变成 B↔C。')
+      );
+    if (level.tempo != null)
+      return (
+        say('Align all claws with ★. Belt ', '让所有夹爪对准 ★。第 ') +
+        numbers[level.tempo] +
+        say(' moves on odd steps only, including step 1.', ' 条只执行第 1、3、5……条指令。')
+      );
+    return '';
+  }
   function note() {
     const state = phase();
     if (playhead >= 0)
@@ -123,13 +183,14 @@ export function createArcade(level, ui) {
             say(' · ', ' 步 · ') +
             command(level.commands[history[playhead - 1].button]);
     if (state === 'watch') return say('Watch the claw…', '看看小钳会抓哪一个……');
+    if (level.variant && state === 'edit') return specialRule();
     if (trap) {
       if (state === 'won')
         return say(
           'The shortcuts failed together. You built a counterexample in ' + history.length + ' moves.',
           '两条捷径都失效了！你用 ' + history.length + ' 步造出了反例。',
         );
-      return tasks[level.target][ui.zh() ? 1 : 0];
+      return level.lock ? specialRule() : tasks[level.target][ui.zh() ? 1 : 0];
     }
     if (tape) {
       if (state === 'won')
@@ -179,6 +240,23 @@ export function createArcade(level, ui) {
           letters[lastSlot] +
           '。可以重试最后一次预测。',
       );
+    if (level.sensors && (state === 'lost' || state === 'evidence')) {
+      const reply = lastSlot ? say('Yes', '是') : say('No', '否');
+      return (
+        say('Was it ', '抓的是 ') +
+        letters[level.sensors[probe]] +
+        say('? ', ' 吗？') +
+        reply +
+        say('. Rules left: ', '。剩余规则 ') +
+        candidates.length +
+        (state === 'lost' ? say('. Out of tests.', ' 条。测试次数已用完。') : say('.', ' 条。'))
+      );
+    }
+    if (state === 'lost' && level.oneWay)
+      return say(
+        'The trail went cold. ' + candidates.length + ' rules still fit. Try an earlier test.',
+        '线索中断，还有 ' + candidates.length + ' 条规则符合。换一个更靠前的测试试试。',
+      );
     if (state === 'lost')
       return say(
         'Pip chose ' +
@@ -219,6 +297,17 @@ export function createArcade(level, ui) {
     );
   }
   function legend() {
+    if (level.tempo != null && !terminal()) {
+      const next = (playhead >= 0 ? playhead : history.length) + 1;
+      if (next <= limit)
+        return (
+          say('Step ', '第 ') +
+          next +
+          say(' · Belt ', ' 步 · 第 ') +
+          numbers[level.tempo] +
+          (next % 2 ? say(' is active.', ' 条执行指令。') : say(' sits out.', ' 条暂停。'))
+        );
+    }
     if (tape)
       return say(
         '→ and ← wrap around. ↔ swaps two slots. Select a row to inspect it.',
@@ -256,7 +345,15 @@ export function createArcade(level, ui) {
       return level.suspects
         .map((id) => {
           const alive = candidates.includes(id);
-          const slot = probing && !terminal() ? '?' : letters[predict(scene(), id)];
+          const predicted = predict(scene(), id);
+          const slot =
+            probing && !terminal()
+              ? '?'
+              : !probing && level.sensors
+                ? predicted === level.sensors[probe]
+                  ? say('Y', '是')
+                  : say('N', '否')
+                : letters[predicted];
           return `<div class="suspect ${alive ? '' : 'gone'} ${alive && candidates.length === 1 ? 'unique' : ''}"><span>${ruleName(id)}</span><b>${alive ? slot : '×'}</b></div>`;
         })
         .join('');
@@ -286,6 +383,11 @@ export function createArcade(level, ui) {
         ok = pos === level.targets[i];
       row.disabled = locked();
       row.classList.toggle('aligned', ok);
+      row.classList.toggle('specialBelt', level.tempo === i || level.reverse === i);
+      row.classList.toggle(
+        'resting',
+        level.tempo === i && !terminal() && (playhead >= 0 ? playhead : history.length) % 2 === 1,
+      );
       row.setAttribute('aria-pressed', String(i === inspectIndex));
       row.setAttribute(
         'aria-label',
@@ -375,10 +477,15 @@ export function createArcade(level, ui) {
         return;
       }
       const tested = history.find((h) => h.probe === i);
-      const label = button.title + (tested ? ' · ' + letters[tested.slot] : '');
-      button.disabled = phase() !== 'edit' || !!tested;
+      const skipped = i < firstAllowed() && !tested;
+      const label = skipped
+        ? say('Closed', '已关闭')
+        : level.sensors
+          ? '★' + letters[level.sensors[i]] + (tested ? (tested.slot ? ' ✓' : ' ×') : '')
+          : button.title + (tested ? ' · ' + letters[tested.slot] : '');
+      button.disabled = phase() !== 'edit' || !!tested || skipped;
       text(button.querySelector('span'), label);
-      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-label', level.sensors || skipped ? button.title + ' · ' + label : label);
     });
   }
   function render() {
@@ -396,6 +503,15 @@ export function createArcade(level, ui) {
       end ? t[state] : locked() ? t.test : t.chapters[trap ? 1 : detect ? 2 : 3]
     ).toUpperCase();
     $('#brief').textContent = note();
+    const mission = $('#mission');
+    mission.hidden = !level.lock;
+    if (level.lock)
+      markup(
+        mission,
+        (level.via
+          ? `<span class="${checkpoint ? 'matched' : ''}">${checkpoint ? '✓ ' : ''}${lockText(level.via)}</span> → `
+          : '') + `<span class="${allCorrect() ? 'matched' : ''}">${lockText(level.lock)}</span>`,
+      );
     $('#hint').hidden = locked() || end || state === 'evidence';
     $('#legend').hidden = false;
     $('#legend').textContent = legend();
@@ -413,7 +529,11 @@ export function createArcade(level, ui) {
           ? say('Your prediction', '预测落点')
           : say('Test scenes', '选择测试');
     $('#moves').hidden = detect && probing;
-    markup($('#moves'), detect ? say(left() + ' left', '还可测试 ' + left() + ' 次') : t.left(left()));
+    const available = level.oneWay ? Math.min(left(), level.probes.length - firstAllowed()) : left();
+    markup(
+      $('#moves'),
+      detect ? say(available + ' left', '还可测试 ' + available + ' 次') : t.left(left()),
+    );
     $('#undo').hidden = detect;
     $('#undo').disabled = !history.length || state !== 'edit';
     $('#program').hidden = !tape;
@@ -451,14 +571,15 @@ export function createArcade(level, ui) {
         if (i > 2) return;
         guess = i;
       } else {
-        if (i >= level.probes.length || history.some((h) => h.probe === i)) return;
+        if (i < firstAllowed() || i >= level.probes.length || history.some((h) => h.probe === i)) return;
         probe = i;
       }
     } else {
       if (!left() || i > 2) return;
-      history.push({ board, heads, button: i });
-      if (trap) board = turn(board, level.ops[i]);
-      else heads = execute(level, heads, i);
+      ui.count();
+      history.push({ board, heads, button: i, checkpoint });
+      if (trap) ({ board, checkpoint } = advance(level, board, i, checkpoint));
+      else heads = execute(level, heads, i, history.length - 1);
     }
     highlight = -1;
     tick();
@@ -467,7 +588,7 @@ export function createArcade(level, ui) {
   }
   function undo() {
     if (detect || !history.length || phase() !== 'edit') return;
-    ({ board, heads } = history.pop());
+    ({ board, heads, checkpoint } = history.pop());
     highlight = -1;
     tick();
     show();
@@ -487,7 +608,7 @@ export function createArcade(level, ui) {
         highlight = casePick();
         toast(ruleName(candidates[0]) + ' → ' + letters[highlight]);
       } else {
-        const advice = detective.search(candidates);
+        const advice = detective.search(candidates, firstAllowed());
         highlight = advice.probe;
         toast(
           advice.depth > left()
@@ -496,7 +617,7 @@ export function createArcade(level, ui) {
         );
       }
     } else {
-      const path = plan(level, trap ? board : heads, left());
+      const path = plan(level, trap ? board : heads, left(), { checkpoint, step: history.length });
       highlight = path?.[0] ?? -1;
       toast(
         !path
@@ -532,7 +653,7 @@ export function createArcade(level, ui) {
     heads = level.heads;
     for (playhead = 0; playhead <= history.length; playhead++) {
       if (playhead > 0) {
-        heads = execute(level, heads, history[playhead - 1].button);
+        heads = execute(level, heads, history[playhead - 1].button, playhead - 1);
         tick();
       }
       show(playhead === 0);
@@ -540,7 +661,8 @@ export function createArcade(level, ui) {
       await stage.clock.wait(395, signal);
       if (signal.aborted) return false;
       if (stage.clock.instant()) {
-        for (const step of history.slice(playhead)) heads = execute(level, heads, step.button);
+        for (let i = playhead; i < history.length; i++)
+          heads = execute(level, heads, history[i].button, i);
         break;
       }
     }
@@ -576,11 +698,20 @@ export function createArcade(level, ui) {
     update('watch');
     if (detect && !probing) {
       const answer = detective.observe(candidates, probe);
-      if (!(await grab(answer.slot, 'focus'))) return;
+      if (level.sensors) {
+        stop();
+        run = new AbortController();
+        const { signal } = run;
+        stage.face('focus');
+        await stage.clock.wait(440, signal);
+        if (signal.aborted) return;
+        stage.face(answer.slot ? 'happy' : 'idle');
+      } else if (!(await grab(answer.slot, 'focus'))) return;
+      ui.count();
       lastSlot = answer.slot;
       candidates = answer.rules;
       history.push({ probe, slot: lastSlot });
-      update(candidates.length > 1 && !left() ? 'lost' : 'evidence');
+      update(candidates.length > 1 && (!left() || nextProbe() < 0) ? 'lost' : 'evidence');
       return;
     }
     const win = allCorrect();
@@ -627,10 +758,15 @@ export function createArcade(level, ui) {
               'Select a test to preview each suspect’s prediction. Spend a test by observing Pip. Crossed-out rules can never return.',
               '先点选测试，预览每条规则会选择的格子。点击观察才消耗次数，排除过的规则不会回来。',
             ),
-            say(
-              'Pip keeps the group that needs the most tests to separate, breaking ties by group size, then A, B, C. All clues remain consistent.',
-              '小钳会保留最难分辨的一组规则。难度相同时优先保留数量较多的组，再按 A、B、C 顺序选。所有证据始终一致。',
-            ),
+            level.sensors
+              ? say(
+                  'Each scene watches a single starred slot. Pip gives the hardest consistent answer, preferring more rules and then “no” in a tie.',
+                  '每次只监测标星的格子。小钳保留最难区分的一组，难度相同时优先保留更多规则，再优先选「否」。',
+                )
+              : say(
+                  'Pip keeps the group that needs the most tests to separate, breaking ties by group size, then A, B, C. All clues remain consistent.',
+                  '小钳会保留最难分辨的一组规则。难度相同时优先保留数量较多的组，再按 A、B、C 顺序选。所有证据始终一致。',
+                ),
             say(
               'Arrows move one slot and wrap. Flip exchanges A and C. Once one rule survives, predict its choice on a new belt.',
               '左右邻格首尾相连，镜像交换 A 和 C。只剩一条规则后，预测它在新传送带上的选择。',
@@ -650,6 +786,7 @@ export function createArcade(level, ui) {
               '程序条按顺序记录按钮编号。全部对准后再运行，遇到第一处错误会停下。',
             ),
           ];
+    if (specialRule()) body.unshift(specialRule());
     modal(
       title(),
       body.map((p) => '<p>' + p + '</p>').join('') +

@@ -1,4 +1,7 @@
 import { campaign, initial, pick, turn, teach, exam, solve, resolve, dayCode, worlds } from './rules.js';
+import { puzzle, route } from './endless.js';
+import { awards, stars } from './awards.js';
+import { grade, makeAttempt } from './rating.js';
 import { createArcade } from './arcade.js';
 import { applyMoves, readDraft, writeDraft } from './draft.js';
 import { markup, text } from './render.js';
@@ -42,7 +45,8 @@ let code, level, scene, rules, history, round, phase, result, controller, toastT
 let examples = [],
   rounds = [],
   review = -1,
-  hintsUsed = false;
+  attempt,
+  run;
 const blind = () => code[0] === 'b';
 const isZh = () => lang === 'zh';
 const lessonNo = () => (code[0] === 'l' ? Number(code.slice(1)) : 0);
@@ -56,6 +60,15 @@ const displayWorld = () =>
       ? result.world
       : scene;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const badges = awards({
+  get,
+  save,
+  completed,
+  modal,
+  start,
+  zh: isZh,
+  current: () => ({ id: code, attempt, run, level, won: phase === 'won' }),
+});
 
 document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
 function title(key, text) {
@@ -137,7 +150,7 @@ function url(id) {
   u.searchParams.set('lang', lang);
   return u.href;
 }
-function start(id, nav = true, resume = false) {
+function start(id, nav = true, resume = false, previous = null) {
   controller?.abort();
   arcade?.dispose();
   arcade = null;
@@ -145,13 +158,16 @@ function start(id, nav = true, resume = false) {
   $('#dialog').close();
   $('#bits').replaceChildren();
   $('#toast').classList.remove('up');
-  level = resolve(id);
+  level = puzzle(id);
   if (!level) {
     id = 'l1';
     level = campaign[0];
     toast(t.outdated);
   }
   code = id;
+  run = route(id);
+  document.body.classList.toggle('flight', !!run);
+  $('#mission').hidden = true;
   document.body.dataset.mode = level.mode || 'classic';
   stage.theme(level.mode);
   $('#program').hidden = $('#legend').hidden = true;
@@ -171,11 +187,12 @@ function start(id, nav = true, resume = false) {
   suggestion = -1;
   examples = draft?.examples ?? [scene];
   review = -1;
-  hintsUsed = draft?.hinted ?? false;
+  attempt = previous ?? makeAttempt(level, draft);
   if (level.mode) {
     arcade = createArcade(level, {
       stage,
-      number: pad(lessonNo()),
+      number: run ? '∞' : pad(lessonNo()),
+      count: () => attempt.used++,
       tick,
       toast,
       draft,
@@ -186,6 +203,7 @@ function start(id, nav = true, resume = false) {
       phase: () => phase,
       update(next) {
         if (next) phase = next;
+        if (next === 'lost') attempt.misses++;
         if (next === 'won') complete();
         render();
       },
@@ -242,7 +260,7 @@ const opDesc = ([axis, index]) =>
   t.ops[axis] + ' · ' + (index ? ['', 'A ↔ B', 'B ↔ C', 'A ↔ C'][index] : t.rot);
 let navKey;
 function navigation(no) {
-  const key = [lang, no, completed.size].join(':');
+  const key = [lang, code, completed.size].join(':');
   if (key === navKey) return;
   navKey = key;
   const chapter = Math.max(0, Math.floor((no - 1) / 6));
@@ -256,12 +274,16 @@ function navigation(no) {
       return `<button data-chapter="${c}" aria-pressed="${no > 0 && c === chapter}">${icon(['brain', 'bolt', 'search', 'code'][c])}${name}<small>${count}/6</small></button>`;
     })
     .join('');
-  $('#total').textContent = t.lessons + ' · ' + completed.size + '/' + campaign.length;
-  $('#steps').innerHTML = Array.from({ length: 6 }, (_, i) => {
-    const j = chapter * 6 + i + 1,
-      done = completed.has('l' + j);
-    return `<button class="${done ? 'done' : ''}" aria-label="${isZh() ? '第 ' + j + ' 关' : 'Lesson ' + j}" aria-current="${j === no}" data-level="l${j}">${pad(j)}</button>`;
-  }).join('');
+  $('#total').innerHTML = icon('star') + badges.total() + '/72';
+  $('#total').title = isZh() ? '主线星星手册' : 'Campaign stars';
+  $('#steps').innerHTML = run
+    ? badges.progress(run)
+    : Array.from({ length: 6 }, (_, i) => {
+        const j = chapter * 6 + i + 1,
+          done = completed.has('l' + j);
+        const n = badges.best('l' + j);
+        return `<button class="${done ? 'done' : ''}" aria-label="${isZh() ? '第 ' + j + ' 关' : 'Lesson ' + j} · ${n}/3" aria-current="${j === no}" data-level="l${j}">${pad(j)}${n ? stars(n) : ''}</button>`;
+      }).join('');
   if (focus?.level) $(`[data-level="${focus.level}"]`)?.focus({ preventScroll: true });
   if (focus?.chapter) $(`[data-chapter="${focus.chapter}"]`)?.focus({ preventScroll: true });
 }
@@ -270,13 +292,16 @@ function checkpoint() {
     writeDraft(code, null, false);
     return;
   }
-  if (!['edit', 'evidence', 'predict', 'more'].includes(phase)) return;
-  const data = arcade
+  if (!['edit', 'evidence', 'predict', 'more', 'lost'].includes(phase)) return;
+  let data = arcade
     ? arcade.draft()
-    : round > 1 || history.length || phase === 'more' || hintsUsed
+    : round > 1 || history.length || phase === 'more' || attempt.hinted
       ? { moves: phase === 'more' ? [...rounds, []] : rounds }
       : null;
-  writeDraft(code, data, hintsUsed);
+  if (phase === 'lost' && level.mode === 'case' && data?.guess < 0) data = null;
+  if (!data && (attempt.hinted || attempt.used || attempt.misses)) data = { moves: arcade ? [] : [[]] };
+  if (data) Object.assign(data, { used: attempt.used, misses: attempt.misses });
+  writeDraft(code, data, attempt.hinted);
 }
 function render() {
   checkpoint();
@@ -302,12 +327,14 @@ function render() {
     : code[0] === 'd'
       ? t.date + ' · ' + code.slice(5, 7) + '/' + code.slice(7)
       : t.special;
-  text($('#number'), number);
+  if (!run) text($('#number'), number);
+  badges.paint();
   if (arcade) {
     arcade.render();
+    if (run && !busy && !won) text($('#mode'), '∞ #' + run.n);
     if (won) {
-      $('#round').textContent = t.progress(completed.size);
-      markup($('#submit'), icon('next') + (no === campaign.length ? t.all : t.next));
+      $('#round').textContent = run ? '∞ #' + run.n : t.progress(completed.size);
+      markup($('#submit'), icon('next') + (run ? t.fly : no === campaign.length ? t.all : t.next));
     }
     return;
   }
@@ -417,6 +444,7 @@ function editBoard(i) {
     toast(t.exhausted);
     return;
   }
+  attempt.used++;
   history.push(i);
   scene = turn(scene, level.ops[i]);
   suggestion = -1;
@@ -437,13 +465,13 @@ function undo() {
 function hint() {
   if (arcade) {
     if (!$('#hint').hidden) {
-      hintsUsed = true;
+      attempt.hinted = true;
       arcade.hint();
     }
     return;
   }
   if (phase !== 'edit' || blind()) return;
-  hintsUsed = true;
+  attempt.hinted = true;
   const plan = solve(level, scene, rules, level.limit - history.length, level.demos - round + 1);
   suggestion = plan?.[0] ?? -1;
   toast(
@@ -469,9 +497,9 @@ async function demonstrate() {
   if (phase !== 'edit') return;
   examples.push(scene);
   tick();
-  const run = new AbortController();
-  controller = run;
-  const { signal } = run;
+  const playback = new AbortController();
+  controller = playback;
+  const { signal } = playback;
   const click = () => tick(0.14, 600);
   suggestion = -1;
   rules = pending();
@@ -483,7 +511,7 @@ async function demonstrate() {
     await stage.clock.wait(220, signal);
     if (signal.aborted) return;
     // Cancel only the first grab's filled keyframes, then start a fresh take.
-    run.abort();
+    playback.abort();
   } catch (e) {
     if (signal.aborted) return;
     throw e;
@@ -506,10 +534,13 @@ async function demonstrate() {
   }
   if (test.aborted) return;
   phase = correct ? 'won' : round < level.demos ? 'more' : 'lost';
+  if (phase === 'lost') attempt.misses++;
   if (correct) complete();
   render();
 }
 function complete() {
+  badges.finish(code, attempt, run);
+  navKey = null;
   if (lessonNo()) {
     for (const saved of get('passed').split(','))
       if (saved.startsWith('l') && resolve(saved)) completed.add(saved);
@@ -534,9 +565,10 @@ function submit() {
       render();
       break;
     case 'lost':
-      start(code, false);
+      start(code, false, false, attempt);
       break;
     case 'won':
+      if (run) return badges.onward(run);
       if (lessonNo() === campaign.length) return report();
       start('l' + (lessonNo() + 1));
       break;
@@ -628,7 +660,16 @@ function share(custom = false) {
     const summary = [
       'Teach Me Wrong · ' + $('#number').textContent,
       ...rows,
-      phase === 'won' ? (hintsUsed ? t.withHints : t.clean) : t.tryMine,
+      phase === 'won'
+        ? '★'.repeat(grade(attempt)) +
+          '☆'.repeat(3 - grade(attempt)) +
+          ' · ' +
+          attempt.used +
+          '/' +
+          attempt.par +
+          ' · ' +
+          (attempt.hinted ? t.withHints : t.clean)
+        : t.tryMine,
     ].join('\n');
     $('#scorecard').textContent = summary;
     const btn = $('#copyScore');
@@ -668,7 +709,8 @@ function report() {
   const all = completed.size === campaign.length;
   modal(
     all ? t.graduated : t.progress(completed.size),
-    (all ? `<p>${t.graduateText}</p>` : '') +
+    `<p>★ ${badges.total()}/72 · ${t.progress(completed.size)}</p><button class="secondary" id="endMore">${icon('infinite')}${t.endless}</button>` +
+      (all ? `<p>${t.graduateText}</p>` : '') +
       `<button class="action" id="resume">${all ? t.replay : t.next}</button>
     <button id="makeMore" class="secondary">${icon('send')}${t.make}</button>
     <a class="star" href="https://github.com/wu-make/teach-me-wrong" target="_blank" rel="noopener noreferrer">${icon('star')}${t.star}</a>`,
@@ -676,6 +718,7 @@ function report() {
   $('#resume').onclick = () =>
     start(all ? 'l1' : 'l' + (campaign.findIndex((_, i) => !completed.has('l' + (i + 1))) + 1));
   $('#makeMore').onclick = () => share(true);
+  $('#endMore').onclick = badges.hub;
 }
 function replay(index) {
   review = index;
@@ -700,7 +743,7 @@ $('#ops').onclick = (e) => {
 };
 $('#steps').onclick = (e) => {
   const btn = e.target.closest('button');
-  if (btn && btn.dataset.level !== code) start(btn.dataset.level);
+  if (btn && !btn.disabled && btn.dataset.level !== code) start(btn.dataset.level);
 };
 $('#chapters').onclick = (e) => {
   const button = e.target.closest('[data-chapter]');

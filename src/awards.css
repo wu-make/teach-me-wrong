@@ -1,0 +1,553 @@
+/* Stars are kept separate from the yellow target on the conveyor. */
+.stars,
+.stars i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.stars {
+  gap: 1px;
+  vertical-align: middle;
+}
+.stars i {
+  color: #ddd9ce;
+}
+.stars svg {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+  stroke: #9e9786;
+}
+.stars .lit {
+  color: #ffce38;
+}
+.stars .lit svg {
+  stroke: #553b13;
+}
+#total {
+  border: 2px solid var(--ink);
+  background: #fff2bf;
+  min-height: 36px;
+  padding: 4px 11px;
+  border-radius: 22px;
+  gap: 6px;
+  white-space: nowrap;
+}
+#total .icon {
+  width: 18px;
+}
+#total .icon path {
+  fill: #ffca24;
+  stroke: #603d14;
+}
+#total:hover,
+#rating:hover {
+  background: #ffe798;
+}
+#steps button.done {
+  background: #fffbeb;
+  color: #26252b;
+  flex-direction: column;
+  gap: 0;
+  font-size: 14px;
+  line-height: 1.05;
+}
+#steps button.done[aria-current='true'] {
+  background: #ffdf76;
+}
+#steps button.done:after {
+  display: none;
+}
+#steps .stars {
+  gap: 0;
+}
+#steps .stars svg {
+  width: 10px;
+  height: 10px;
+}
+#steps button.done svg {
+  stroke-width: 2.2;
+}
+#steps button.done i:not(.lit) svg {
+  fill: #ebe5d8;
+}
+#steps button:disabled {
+  color: #8c8988;
+  background: #eeeae1;
+  border-color: #98928d;
+}
+#rating {
+  font-size: 13px;
+  line-height: 1;
+  gap: 5px;
+  font-weight: 1000;
+  border: 1.5px solid #d9ceaf;
+  border-radius: 18px;
+  min-height: 30px;
+  padding: 3px 8px;
+  background: #fff7dc;
+}
+#rating.over {
+  color: #a03929;
+  background: #ffede6;
+}
+#rating.over .stars .lit {
+  color: #ffbf25;
+}
+#rating .stars svg {
+  width: 15px;
+  height: 15px;
+}
+[data-phase='won'] #rating {
+  display: none;
+}
+#award {
+  margin-top: 10px;
+  border-radius: 13px;
+  border: 1.5px solid #e3bc57;
+  background: #fff1b7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 11px;
+  gap: 6px;
+}
+#details {
+  gap: 3px;
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: 12px;
+  text-align: left;
+}
+#replayNow {
+  font-size: 13px;
+  gap: 4px;
+  white-space: nowrap;
+  background: var(--paper);
+  border-radius: 10px;
+  min-height: 33px;
+  padding: 4px 8px;
+  border: 1.5px solid var(--ink);
+}
+#replayNow svg {
+  width: 17px;
+}
+#award .stars svg {
+  width: 29px;
+  height: 29px;
+}
+#award .lit {
+  animation: collect 0.45s cubic-bezier(0.18, 0.87, 0.42, 1.4) both;
+}
+#award .lit:nth-child(2) {
+  animation-delay: 0.1s;
+}
+#award .lit:nth-child(3) {
+  animation-delay: 0.2s;
+}
+@keyframes collect {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.35) rotate(-25deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+#content .cosmos {
+  display: block;
+  width: 100%;
+}
+.receipt {
+  background: #fff6d6;
+  padding: 12px 14px;
+  border: 2px dashed #cfad5c;
+  border-radius: 14px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.requirement,
+.receipt .summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.summary {
+  border-bottom: 1px dashed #bca97b;
+  padding-bottom: 9px;
+  flex-wrap: wrap;
+}
+.summary b,
+.requirement > svg {
+  margin-left: auto;
+}
+.requirement .stars i:not(:first-child) {
+  display: none;
+}
+.requirement.available .stars i {
+  color: #ffda44;
+}
+.requirement .icon {
+  width: 17px;
+  height: 17px;
+}
+.requirement.forfeit {
+  color: #ad3e27;
+}
+.medals,
+.tiers {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+.medals {
+  margin-top: 10px;
+}
+.medal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1.6px solid #d1cbbd;
+  background: #fffaf0;
+  border-radius: 10px;
+  min-height: 45px;
+  font: 700 16px var(--face);
+}
+.medal .stars {
+  gap: 0;
+}
+.medal svg {
+  width: 12px;
+  height: 12px;
+}
+.medal:hover {
+  background: #fff0a4;
+  border-color: #613f10;
+}
+#endless {
+  background: #393062;
+  color: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 26px;
+  box-shadow: 0 2px var(--ink);
+  padding: 0 15px;
+  min-height: 37px;
+  gap: 6px;
+  font-size: 15px;
+}
+#endless:hover,
+#endless.current {
+  color: #fff2a5;
+  background: #584197;
+  transform: translateY(-1px);
+}
+#endless .icon {
+  color: #ffdc57;
+  width: 24px;
+  height: 24px;
+}
+.special {
+  gap: 20px;
+}
+.tiers {
+  grid-template-columns: repeat(3, 1fr);
+}
+.tiers button {
+  min-height: 40px;
+  border: 2px solid var(--ink);
+  border-radius: 13px;
+  font-size: 14px;
+}
+.tiers button[aria-pressed='true'] {
+  background: #d8c5ff;
+  box-shadow: 0 2px var(--ink);
+}
+#content .tierNote {
+  font-size: 14px;
+}
+#mission {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 8px;
+  font-weight: 900;
+  font-size: 19px;
+}
+#mission span {
+  white-space: nowrap;
+  border: 1.8px solid #574380;
+  border-radius: 9px;
+  color: #47336c;
+  background: #f0eaff;
+  padding: 3px 12px;
+}
+#mission .matched {
+  color: #18593b;
+  border-color: #359661;
+  background: #c8f4de;
+}
+.rail.specialBelt b {
+  background: #4a386e;
+  color: #ffdf7d;
+}
+.rail.resting b {
+  background: repeating-linear-gradient(120deg, #584197 0 5px, #7460a7 5px 9px);
+  color: #fff;
+}
+.flight .live {
+  color: #ffdc6e;
+  background: #32294f;
+}
+.flight #number {
+  background: #ede4ff;
+  color: #503982;
+}
+.flight #steps button[aria-current='true'] {
+  background: #d9cbff;
+}
+.flight .tape {
+  background: repeating-linear-gradient(120deg, #af93ffab 0 5px, #d4bdffeb 5px 10px);
+}
+.flight #number,
+.flight #mode {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flight #mode {
+  max-width: 135px;
+}
+.flight .scene:before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  opacity: 0.25;
+  background: linear-gradient(135deg, #fff6c4 0%, transparent 40%, #c078ff60 100%);
+}
+.flight .action:not(:disabled) {
+  background: #ffdb55;
+}
+@media (min-width: 791px) and (max-width: 1020px) {
+  .special {
+    gap: 13px;
+  }
+  #endless {
+    font-size: 13px;
+    padding: 0 9px;
+    min-height: 34px;
+  }
+  .special button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  #total {
+    font-size: 13px;
+    min-height: 32px;
+    padding: 3px 8px;
+  }
+  #steps button.done .stars svg {
+    width: 9px;
+    height: 9px;
+  }
+  #rating {
+    padding: 3px 5px;
+    font-size: 12px;
+  }
+  #rating .stars svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+@media (min-width: 791px) and (max-width: 870px) {
+  #create [data-t],
+  #daily [data-t] {
+    display: none;
+  }
+  .special .plain {
+    width: 33px;
+  }
+}
+@media (min-width: 791px) and (max-height: 810px) {
+  #award .stars svg {
+    width: 23px;
+    height: 23px;
+  }
+  #award {
+    padding: 4px 7px;
+    margin-top: 6px;
+  }
+  #mission {
+    font-size: 17px;
+  }
+}
+@media (max-width: 790px) {
+  #total {
+    display: none;
+  }
+  .special {
+    gap: 10px;
+  }
+  #endless {
+    font-size: 13px;
+    padding: 0 10px;
+    min-height: 34px;
+  }
+  #steps button.done {
+    font-size: 13px;
+  }
+  #steps .stars svg {
+    width: 8px;
+    height: 8px;
+  }
+  #rating {
+    font-size: 12px;
+    min-height: 29px;
+    gap: 3px;
+    padding: 3px 7px;
+  }
+  #rating .stars svg {
+    width: 14px;
+    height: 14px;
+  }
+  body:not([data-phase='won']) h1 {
+    margin-right: 155px;
+  }
+  #award {
+    padding: 6px 10px;
+    margin-top: 6px;
+  }
+  #details {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  #award .stars svg {
+    width: 22px;
+    height: 22px;
+  }
+  body.flight #brief {
+    min-height: 0;
+  }
+  #mission {
+    margin: 6px 0 0;
+    font-size: 16px;
+  }
+  #legend {
+    line-height: 1.34;
+  }
+}
+@media (max-width: 680px) {
+  .special button[data-compact],
+  #create span[data-t],
+  #daily span[data-t] {
+    display: none;
+  }
+  .special .plain {
+    width: 32px;
+    min-height: 32px;
+  }
+  #endless {
+    min-height: 32px;
+  }
+}
+@media (max-width: 545px) {
+  #endless {
+    width: 40px;
+    min-height: 33px;
+    padding: 0;
+    border-radius: 11px;
+  }
+  .special {
+    gap: 6px;
+  }
+  #steps button {
+    width: 30px;
+    height: 32px;
+  }
+  #steps button + button {
+    margin-left: 7px;
+  }
+  #rating {
+    gap: 2px;
+    padding: 3px 5px;
+  }
+  .kicker {
+    gap: 5px;
+  }
+  #rating .stars svg {
+    width: 13px;
+    height: 13px;
+  }
+  #rating .stars {
+    gap: 0;
+  }
+  body:not([data-phase='won']) h1 {
+    margin-right: 133px;
+  }
+  #mission span {
+    padding: 2px 9px;
+  }
+  #details {
+    font-size: 11px;
+    flex-wrap: wrap;
+  }
+  .tiers button {
+    font-size: 13px;
+  }
+  .medals {
+    gap: 5px;
+  }
+  .medal .stars svg {
+    width: 10px;
+    height: 10px;
+  }
+  #replayNow {
+    min-height: 31px;
+  }
+}
+@media (max-width: 375px) {
+  #endless {
+    width: 33px;
+  }
+  .special {
+    gap: 4px;
+  }
+  #steps button {
+    width: 26px;
+    height: 29px;
+  }
+  #steps button + button {
+    margin-left: 6px;
+  }
+  #steps .stars svg {
+    width: 7px;
+  }
+  .medal .stars svg {
+    width: 9px;
+  }
+  .receipt {
+    padding: 9px;
+    font-size: 13px;
+  }
+  #rating .stars svg {
+    width: 11px;
+    height: 11px;
+  }
+  body:not([data-phase='won']) h1 {
+    margin-right: 123px;
+  }
+  .flight #steps button {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #award .lit {
+    animation: none;
+  }
+}

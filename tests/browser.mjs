@@ -4,6 +4,8 @@ import { serve } from './serve.mjs';
 import { resolve, solve, worlds, campaign } from '../src/rules.js';
 import { investigator, plan, predict } from '../src/challenges.js';
 
+import { puzzle, route } from '../src/endless.js';
+
 const engine = process.env.ENGINE || 'chromium';
 const browser = await { chromium, firefox, webkit }[engine].launch({
   executablePath: process.env.BROWSER_PATH || undefined,
@@ -75,9 +77,11 @@ async function win(p, code) {
 async function winChapter(p, l) {
   if (l.mode === 'case') {
     const agent = investigator(l);
-    let candidates = l.suspects;
+    let candidates = l.suspects,
+      from = 0;
     while (candidates.length > 1) {
-      const { probe } = agent.search(candidates);
+      const { probe } = agent.search(candidates, from);
+      if (l.oneWay) from = probe + 1;
       await tap(p, op(probe));
       await tap(p, '#submit');
       await phase(p, 'evidence');
@@ -111,6 +115,116 @@ async function winChapter(p, l) {
   await fits(p);
 }
 try {
+  const stars = await open(320, 'en');
+  await stars.evaluate(() => localStorage.setItem('pip.passed', 'l1,l2'));
+  await stars.reload();
+  await phase(stars, 'edit');
+  assert.match(await stars.textContent('#total'), /2\/72/);
+  await tap(stars, '#rating');
+  await fits(stars);
+  assert.equal(await stars.locator('.medal .lit').count(), 2);
+  await tap(stars, '#close');
+  await stars.keyboard.press('h');
+  await tap(stars, op(0));
+  await tap(stars, '#undo');
+  await stars.reload();
+  await phase(stars, 'edit');
+  await win(stars, 'l1');
+  assert.equal(await stars.locator('#award .lit').count(), 1);
+  await tap(stars, '#replayNow');
+  await win(stars, 'l1');
+  assert.equal(await stars.locator('#award .lit').count(), 3);
+  await tap(stars, '#details');
+  assert.equal(await stars.locator('.requirement .lit').count(), 3);
+  await tap(stars, '#retry');
+  await tap(stars, '#hint');
+  await win(stars, 'l1');
+  assert.equal(await stars.locator('#award .lit').count(), 2);
+  await stars.reload();
+  await phase(stars, 'edit');
+  assert.equal(await stars.getAttribute('#rating', 'data-stars'), '3');
+  assert.match(await stars.textContent('#total'), /4\/72/);
+  await tap(stars, '#endless');
+  await fits(stars);
+  await tap(stars, '[data-tier="2"]');
+  await tap(stars, '#launch');
+  const linkCode = (page) => new URL(page.url()).searchParams.get('p');
+  const flightCode = linkCode(stars);
+  assert.equal(route(flightCode).tier, 2);
+  await fits(stars);
+  await tap(stars, '[data-chapter="0"]');
+  await stars.reload();
+  await phase(stars, 'edit');
+  await tap(stars, '#endless');
+  await fits(stars);
+  await tap(stars, '#resumeRoute');
+  assert.equal(linkCode(stars), flightCode);
+  await stars.close();
+  console.log('Star migration, retries, saved bests, expert start and resume passed');
+
+  const flight = await open(390, 'zh', 'e1-0abc1234-1');
+  for (let n = 1; n <= 6; n++) {
+    const key = 'e1-0abc1234-' + n,
+      level = puzzle(key);
+    assert.equal(linkCode(flight), key);
+    assert.ok((await flight.innerText('#brief')).trim());
+    await fits(flight);
+    if (level.oneWay) {
+      await tap(flight, op(3));
+      await tap(flight, '#submit');
+      await phase(flight, 'lost');
+      await tap(flight, '#submit');
+      await phase(flight, 'edit');
+      await tap(flight, '#reset');
+    }
+    if (level.tempo != null || level.via) {
+      const moves = plan(level, level.heads ?? worlds[level.board], level.limit);
+      for (const i of moves.slice(0, -1)) await tap(flight, op(i));
+      const state = await flight.getAttribute('#studio', 'aria-label');
+      if (level.via) assert.equal(await flight.locator('#mission .matched').count(), 1);
+      await flight.reload();
+      await phase(flight, 'edit');
+      assert.equal(await flight.getAttribute('#studio', 'aria-label'), state);
+      if (level.via) assert.equal(await flight.locator('#mission .matched').count(), 1);
+      await tap(flight, '#undo');
+      await tap(flight, '#hint');
+      assert.equal(await flight.locator('.suggest').count(), 1);
+      await tap(flight, '#reset');
+    }
+    await winChapter(flight, level);
+    assert.equal(await flight.locator('#award .lit').count(), 3);
+    assert.equal(await flight.locator('#steps .done').count(), n);
+    if (n === 1) {
+      await tap(flight, '#share');
+      assert.match(await flight.textContent('#scorecard'), /★★★/);
+      assert.equal(new URL(await flight.inputValue('#url')).searchParams.get('p'), key);
+      await tap(flight, '#close');
+      await tap(flight, '#lang');
+    }
+    await tap(flight, '#submit');
+    await phase(flight, 'edit');
+  }
+  assert.equal(linkCode(flight), 'e1-0abc1234-7');
+  assert.match(await flight.textContent('#number'), /Tricky/);
+  await tap(flight, '[data-chapter="0"]');
+  await tap(flight, '#endless');
+  await tap(flight, '#resumeRoute');
+  assert.equal(linkCode(flight), 'e1-0abc1234-7');
+  await flight.close();
+  const expert = await open(320, 'en', 'e1-0abc1234-18', 'no-preference');
+  await fits(expert);
+  const l = puzzle(linkCode(expert));
+  for (const i of plan(l, l.heads, l.limit)) await tap(expert, op(i));
+  await tap(expert, '#submit');
+  await phase(expert, 'watch');
+  await expert.keyboard.press('s');
+  await phase(expert, 'won');
+  assert.equal(await expert.locator('#award .lit').count(), 3);
+  await fits(expert);
+  await expert.close();
+  console.log(
+    'All six flight mechanics, scorecards, checkpoints, replay skip and sector progression passed',
+  );
   const p = await open(1366, 'en');
   await fits(p);
   const original = await p.locator('#studio').getAttribute('aria-label');
@@ -142,6 +256,7 @@ try {
   for (let i = 1; i <= campaign.length; i++) {
     assert.equal(await p.locator('[aria-current="true"]').getAttribute('data-level'), 'l' + i);
     await win(p, 'l' + i);
+    assert.equal(await p.locator('#award .lit').count(), i === 1 ? 1 : i === 13 ? 2 : 3);
     if ([11, 18, 24].includes(i)) {
       await tap(p, '#share');
       assert.match(await p.textContent('#scorecard'), /🟩/);
@@ -152,6 +267,10 @@ try {
     await tap(p, '#submit');
   }
   await p.waitForSelector('#resume');
+  await tap(p, '#endMore');
+  await p.waitForSelector('#launch');
+  await tap(p, '#close');
+  await tap(p, '#submit');
   await tap(p, '#resume');
   await p.reload();
   assert.equal(await p.locator('#steps .done').count(), 6);

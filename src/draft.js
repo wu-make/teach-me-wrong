@@ -2,7 +2,7 @@
 // Save inputs only. Replaying them against the level prevents stale board,
 // hypothesis or win data from becoming the source of truth.
 import { initial, teach, turn, worlds } from './rules.js';
-import { execute, investigator } from './challenges.js';
+import { advance, execute, investigator } from './challenges.js';
 
 const index = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
 const inputs = (list, limit, size = 3) =>
@@ -32,30 +32,39 @@ export function restore(level, data) {
     if (!inputs(moves, level.limit, level.probes.length) || new Set(moves).size !== moves.length)
       return null;
     const agent = investigator(level);
+    let from = 0;
     let candidates = level.suspects;
     for (const probe of moves) {
-      if (candidates.length === 1) return null;
+      if (candidates.length === 1 || probe < from) return null;
+      if (level.oneWay) from = probe + 1;
       const observed = agent.observe(candidates, probe);
       candidates = observed.rules;
       history.push({ probe, slot: observed.slot });
     }
     const probing = candidates.length === 1;
-    if (!probing && moves.length >= level.limit) return null;
+    if (!probing && (moves.length >= level.limit || from === level.probes.length)) return null;
     const probe =
-      index(active, level.probes.length) && !moves.includes(active)
+      index(active, level.probes.length) && active >= from && !moves.includes(active)
         ? active
-        : level.probes.findIndex((_, i) => !moves.includes(i));
+        : level.probes.findIndex((_, i) => i >= from && !moves.includes(i));
     return { history, candidates, probe, probing, guess: probing && index(guess, 3) ? guess : -1 };
   }
   if (!inputs(moves, level.limit)) return null;
-  let board = worlds[level.board],
+  let checkpoint = false,
+    board = worlds[level.board],
     heads = level.heads;
   for (const button of moves) {
-    history.push({ board, heads, button });
-    if (level.mode === 'trap') board = turn(board, level.ops[button]);
-    else heads = execute(level, heads, button);
+    history.push({ board, heads, button, checkpoint });
+    if (level.mode === 'trap') ({ board, checkpoint } = advance(level, board, button, checkpoint));
+    else heads = execute(level, heads, button, history.length - 1);
   }
-  return { history, board, heads, inspectIndex: index(active, level.belts?.length) ? active : 0 };
+  return {
+    history,
+    board,
+    heads,
+    checkpoint,
+    inspectIndex: index(active, level.belts?.length) ? active : 0,
+  };
 }
 
 // Only one History write per edited entry. Frequent replaceState calls
@@ -71,7 +80,14 @@ export function readDraft(code, level) {
     const saved = window.history.state?.pip ?? (key ? JSON.parse(sessionStorage.getItem(key)) : null);
     if (saved?.version !== 1 || saved.code !== code) return null;
     const draft = restore(level, saved.data);
-    return draft && { ...draft, hinted: saved.hinted === true };
+    return (
+      draft && {
+        ...draft,
+        hinted: saved.hinted === true,
+        used: saved.data.used,
+        misses: saved.data.misses,
+      }
+    );
   } catch {
     return null;
   }

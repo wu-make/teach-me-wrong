@@ -6,14 +6,14 @@
     <title>Teach Me Wrong · Teach a robot with counterexamples</title>
     <meta
       name="description"
-      content="24 robot puzzles. Teach Pip, set traps, deduce its rule and program four claws at once. 24 关机器教学小游戏，布置陷阱、反推规则、同步指挥四个夹爪。"
+      content="Teach one robot, chase 72 stars or try an endless flight of puzzles. 24 关机器教学小游戏，收集 72 颗星，再开启无限挑战。"
     />
     <meta name="theme-color" content="#faf6eb" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Teach Me Wrong · Can you outsmart Pip?" />
     <meta
       property="og:description"
-      content="24 puzzles. Teach a robot, catch it taking shortcuts and write one program for four claws."
+      content="24 levels, 72 stars and endless challenges. Can you steer four claws with one program when one of them skips every other step?"
     />
     <meta property="og:image" content="https://wu-make.github.io/teach-me-wrong/docs/cover.png" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -22,6 +22,7 @@
     <link rel="preload" href="./assets/nunito.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./src/main.css" />
     <link rel="stylesheet" href="./src/chapters.css" />
+    <link rel="stylesheet" href="./src/awards.css" />
   </head>
   <body>
     <header class="top">
@@ -53,10 +54,11 @@
       <nav id="chapters" aria-label="Chapters"></nav>
       <section class="path">
         <div class="track">
-          <strong id="total"></strong>
+          <button id="total"></button>
           <div id="steps"></div>
         </div>
         <div class="special">
+          <button id="endless"><span data-icon="infinite"></span><span data-t="endless"></span></button>
           <button id="daily" class="plain">
             <span data-icon="day"></span><span data-t="daily"></span>
           </button>
@@ -91,13 +93,15 @@
           <div class="tape"></div>
           <div class="intro">
             <div class="kicker">
-              <strong id="number"></strong
-              ><button id="hint" class="plain">
+              <strong id="number"></strong><button id="rating"></button>
+              <button id="hint" class="plain">
                 <span data-icon="lamp"></span><span data-t="hint"></span>
               </button>
             </div>
             <h1 id="goal"></h1>
             <p id="brief"></p>
+            <div id="mission" hidden></div>
+            <div id="award" aria-live="polite" hidden></div>
           </div>
           <div class="mid">
             <div class="sub">
